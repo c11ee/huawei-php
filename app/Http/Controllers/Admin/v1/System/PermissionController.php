@@ -60,7 +60,7 @@ class PermissionController extends Controller
     public function destroy(Request $request)
     {
         $validated = $request->validate([
-            'ids' => ['required', 'string'],
+            'ids' => ['required', 'integer'],
         ]);
 
         $ids = $this->parseIds($validated['ids']);

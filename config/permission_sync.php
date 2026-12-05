@@ -5,6 +5,23 @@
  */
 return [
     'menus' => [
+        'shop' => [
+            'label' => '店铺管理',
+            'path' => '/shop',
+            'icon' => 'ri:store-2-line',
+            'sort' => 85,
+            'parent' => null,
+        ],
+        'shop_apply' => [
+            'label' => '店铺申请',
+            'path' => '/shop/apply',
+            'icon' => 'ri:file-list-3-line',
+            'sort' => 95,
+            // 前端路径，避免与模块 path 重复拼接
+            'prefix' => 'shop/apply',
+            'parent' => 'shop',
+        ],
+
         'product' => [
             'label' => '商品管理',
             'path' => '/product',
@@ -84,6 +101,7 @@ return [
     | 未配置的按钮会自动根据「资源 label + 动作」生成。
     */
     'labels' => [
+        'shop_apply.audit'  => '店铺审核',
         'folder.tree'   => '文件树',
         'folder.store'  => '文件添加',
         'folder.destroy'  => '文件删除',

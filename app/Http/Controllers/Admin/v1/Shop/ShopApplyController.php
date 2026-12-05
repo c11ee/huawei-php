@@ -1,34 +1,65 @@
 <?php
 
-namespace App\Http\Controllers\Api\v1\Shop;
+namespace App\Http\Controllers\Admin\v1\Shop;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\UserResource;
 use App\Http\Responses\ApiResponse;
-use App\Models\Shop\Shop;
-use App\Models\Shop\ShopAdmin;
 use App\Models\Shop\ShopApply;
 use Illuminate\Http\Request;
 
-class ShopController extends Controller
+class ShopApplyController extends Controller
 {
-    /** 列表 */
+    /** 后台列表 */
     public function index(Request $request)
     {
         $limit = $request->input('limit', 10);
         $status = $request->input('status', 0);
         $keyword = $request->input('keyword', '');
 
-        $query = ShopApply::query()->where('status', $status);
+        $query = ShopApply::query()
+            ->where('status', $status)
+            ->select([
+                'id',
+                'subject_type',
+                'shop_name',
+                'contact_phone',
+                'apply_no',
+                'user_id',
+                'status',
+                'auditor_id',
+                'audit_remark',
+                'audited_at',
+                'created_at',
+                'updated_at'
+            ]);
 
         if ($keyword) {
             $query->where('shop_name', 'like', "%{$keyword}%")
-                ->orWhere('contact_name', 'like', "%{$keyword}%")
                 ->orWhere('contact_phone', 'like', "%{$keyword}%")
                 ->orWhere('audit_remark', 'like', "%{$keyword}%");
         }
 
         // 分页
-        $shopApplies = $query->paginate($limit);
+        $shopApplies = $query->with('auditor')->paginate($limit);
+
+        // 处理每条记录: 隐藏 append 的地区字段, 返回审核人信息
+        $shopApplies->through(function ($item) {
+            $item->makeHidden([
+                'city',
+                'city_name',
+                'district',
+                'district_name',
+                'province',
+                'province_name',
+                'township_name'
+            ]);
+
+            $arr = $item->toArray();
+            $arr['auditor'] = UserResource::nullable($item->auditor);
+
+            return $arr;
+        });
 
         return ApiResponse::success([
             'data'  => $shopApplies->items(),
@@ -37,68 +68,38 @@ class ShopController extends Controller
         ]);
     }
 
-    /** 提交申请 */
-    public function store(Request $request)
+    /** 店铺详情 */
+    public function show(int $id)
     {
-        $validated = $this->validateData($request);
-        $user = $request->user();
-
-        // 是否已提交申请
-        $shopApply = ShopApply::where('user_id', $user->id)->where('status', 0)->first();
-        if ($shopApply) {
-            return ApiResponse::error('您已提交申请，无需重复提交');
-        }
-
-        // 提交申请
-        $shopApply = ShopApply::create(array_merge(
-            $validated,
-            [
-                'user_id' => $user->id,
-                'status'  => 0,
-            ]
-        ));
-
-        return ApiResponse::success($shopApply);
-    }
-
-    /** 获取用户在审核的店铺申请 */
-    public function show(Request $request)
-    {
-        $user = $request->user();
-        $shopApply = ShopApply::where('user_id', $user->id)->where('status', 0)->first();
-        if (!$shopApply) {
-            return ApiResponse::error('您未提交申请');
-        }
-
-        return ApiResponse::success($shopApply);
-    }
-
-    /** 编辑申请 (驳回用户再次提交申请, 还是通个申请) */
-    public function update(Request $request)
-    {
-        $validated = $this->validateData($request);
-        $shopApply = ShopApply::where('id', $request->input('id'))->first();
+        $shopApply = ShopApply::with([
+            'province:id,name',
+            'city:id,name',
+            'district:id,name',
+            'township:id,name',
+            'auditor'
+        ])->find($id);
 
         if (!$shopApply) {
             return ApiResponse::error('申请不存在');
         }
 
-        $shopApply->update(array_merge(
-            $validated,
-            [
-                'status' => 0,
-            ]
-        ));
+        $shopApply->makeHidden(['subject_code']);
 
-        $shopApply->save();
+        // 解密
+        $shopApply->real_name = decrypt($shopApply->real_name);
+        $shopApply->id_card_no = decrypt($shopApply->id_card_no);
+        $shopApply->credit_code = $shopApply->credit_code ? decrypt($shopApply->credit_code) : null;
 
-        return ApiResponse::success($shopApply);
+        $data = $shopApply->toArray();
+        $data['auditor'] = UserResource::nullable($shopApply->auditor);
+
+        return ApiResponse::success($data);
     }
 
-    /** 审核申请 */
+    /** 后台审核申请 */
     public function audit(Request $request)
     {
-        $validated = $request->request([
+        $validated = $request->validate([
             'id'           => 'required|integer',
             'status'       => 'required|integer|in:1,2',
             'audit_remark' => 'required|string|max:255',
@@ -116,6 +117,8 @@ class ShopController extends Controller
         $shopApply->update([
             'status'       => $validated['status'],
             'audit_remark' => $validated['audit_remark'],
+            'auditor_id'   => $request->user()->id,
+            'audited_at'   => now(),
         ]);
 
         $shopApply->save();
@@ -124,12 +127,5 @@ class ShopController extends Controller
         }
 
         return ApiResponse::success($shopApply);
-    }
-
-    public function validateData(Request $request)
-    {
-        $data =  $request->validate([], []);
-
-        return [];
     }
 }

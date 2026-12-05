@@ -134,6 +134,7 @@ class AuthController extends Controller
      */
     public function getUserInfo(Request $request)
     {
+        // 直接取当前 Token 对应的登录用户, 不能用 with()->first() 重新查询(会命中表里第一条)
         $user = $request->user();
 
         return ApiResponse::success([

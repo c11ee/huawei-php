@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\v1\System\RoleController;
 use App\Http\Controllers\Admin\v1\System\UserColumnPreferenceController;
 use App\Http\Controllers\Admin\v1\System\UserController;
 use App\Http\Controllers\Admin\v1\Product\ProductController;
+use App\Http\Controllers\Admin\v1\Shop\ShopApplyController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')->group(function () {
@@ -110,6 +111,15 @@ Route::prefix('admin')->group(function () {
                 Route::put('/{id}', [ProductController::class, 'update'])->name('product.update')->middleware('can:product.update');
                 Route::delete('/', [ProductController::class, 'destroy'])->name('product.destroy')->middleware('can:product.destroy');
                 Route::get('/{id}', [ProductController::class, 'show'])->name('product.show')->middleware('can:product.show');
+            });
+
+            // 店铺管理
+            Route::prefix('shop')->group(function () {
+                Route::prefix('apply')->group(function () {
+                    Route::get('/', [ShopApplyController::class, 'index'])->name('shop_apply.index')->middleware('can:shop_apply.index');
+                    Route::get('/{id}', [ShopApplyController::class, 'show'])->name('shop_apply.show')->middleware('can:shop_apply.show');
+                    Route::put('/', [ShopApplyController::class, 'audit'])->name('shop_apply.audit')->middleware('can:shop_apply.audit');
+                });
             });
         });
 

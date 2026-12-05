@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\v1\Address\AddressController;
 use App\Http\Controllers\Api\v1\Auth\AuthController;
 use App\Http\Controllers\Api\v1\Cart\CartController;
 use App\Http\Controllers\Api\v1\Home\HomeController;
+use App\Http\Controllers\Api\v1\Shop\ShopApplyController;
 use App\Http\Controllers\Api\v1\Ocr\OcrController;
 use App\Http\Controllers\Api\v1\Product\ProductController;
 use App\Http\Controllers\Api\v1\Search\SearchController;
@@ -93,6 +94,14 @@ Route::prefix('api')->group(function () {
             Route::prefix('ocr')->group(function () {
                 Route::post('/idcard', [OcrController::class, 'recognizeIdcard']);
                 Route::post('/business-license', [OcrController::class, 'recognizeBusinessLicense']);
+            });
+
+            Route::prefix('shop')->group(function () {
+                Route::get('/apply', [ShopApplyController::class, 'index']);
+                Route::get('/apply/{id}', [ShopApplyController::class, 'show']);
+                Route::post('/apply', [ShopApplyController::class, 'store']);
+                Route::post('/apply/cancel', [ShopApplyController::class, 'cancel']);
+                Route::put('/apply', [ShopApplyController::class, 'update']);
             });
         });
     });

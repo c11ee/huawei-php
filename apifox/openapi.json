@@ -65,6 +65,9 @@
         },
         {
             "name": "OCR识别"
+        },
+        {
+            "name": "店铺申请"
         }
     ],
     "paths": {
@@ -5297,6 +5300,380 @@
                 "x-apifox-folder": "后台/商品管理"
             }
         },
+        "/admin/v1/shop/apply": {
+            "get": {
+                "tags": [
+                    "店铺申请"
+                ],
+                "summary": "店铺申请列表",
+                "operationId": "shop_apply.index",
+                "description": "需要权限：shop_apply.index。按审核状态分页查询店铺申请，返回审核人信息 auditor（id/username/nickname/avatar 等）。status：0=待审核 1=审核通过 2=审核驳回 3=已撤销。",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "审核状态，默认 0（待审核）",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1,
+                                2,
+                                3
+                            ],
+                            "default": 0
+                        },
+                        "example": 0
+                    },
+                    {
+                        "name": "keyword",
+                        "in": "query",
+                        "required": false,
+                        "description": "关键词：店铺名称 / 联系电话 / 审核备注",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "张三"
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "页码，默认 1",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        },
+                        "example": 1
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "每页条数，默认 10",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 10
+                        },
+                        "example": 10
+                    },
+                    {
+                        "$ref": "#/components/parameters/AdminAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": [
+                                        {
+                                            "id": 12,
+                                            "subject_type": 0,
+                                            "shop_name": "张三数码优选",
+                                            "contact_phone": "13800138000",
+                                            "apply_no": "SH20260101ABC123",
+                                            "user_id": 1,
+                                            "status": 1,
+                                            "auditor_id": 1,
+                                            "audit_remark": "资料齐全，审核通过",
+                                            "audited_at": "2026-12-05 11:00:00",
+                                            "created_at": "2026-12-05 10:00:00",
+                                            "updated_at": "2026-12-05 11:00:00",
+                                            "created_at_ts": 1796109600,
+                                            "updated_at_ts": 1796113200,
+                                            "auditor": {
+                                                "id": 1,
+                                                "username": "admin",
+                                                "nickname": "超级管理员",
+                                                "phone": "13800000000",
+                                                "avatar": "",
+                                                "status": 1,
+                                                "role_ids": "1",
+                                                "role_names": "超级管理员",
+                                                "created_at": "2026-01-01 00:00:00",
+                                                "updated_at": "2026-01-01 00:00:00",
+                                                "created_at_ts": 1767196800,
+                                                "updated_at_ts": 1767196800
+                                            }
+                                        }
+                                    ],
+                                    "page": 1,
+                                    "total": 1
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop_apply.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "后台/店铺管理"
+            },
+            "put": {
+                "tags": [
+                    "店铺申请"
+                ],
+                "summary": "审核店铺申请",
+                "operationId": "shop_apply.audit",
+                "description": "需要权限：shop_apply.audit。status 1=审核通过 2=审核驳回；audit_remark 必填。审核成功后服务端写入 auditor_id 与 audited_at，并返回更新后的申请数据。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/AdminAuthorization"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "id",
+                                    "status",
+                                    "audit_remark"
+                                ],
+                                "properties": {
+                                    "id": {
+                                        "type": "integer",
+                                        "description": "店铺申请 ID",
+                                        "example": 12
+                                    },
+                                    "status": {
+                                        "type": "integer",
+                                        "enum": [
+                                            1,
+                                            2
+                                        ],
+                                        "description": "审核结果 1=通过 2=驳回",
+                                        "example": 1
+                                    },
+                                    "audit_remark": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "审核备注，必填",
+                                        "example": "资料齐全，审核通过"
+                                    }
+                                }
+                            },
+                            "example": {
+                                "id": 12,
+                                "status": 1,
+                                "audit_remark": "资料齐全，审核通过"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "审核成功，返回更新后的申请；申请不存在时 HTTP 200 且 code=0",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": {
+                                        "id": 12,
+                                        "apply_no": "SH20260101ABC123",
+                                        "shop_name": "张三数码优选",
+                                        "status": 1,
+                                        "audit_remark": "资料齐全，审核通过",
+                                        "auditor_id": 1,
+                                        "audited_at": "2026-12-05 11:00:00",
+                                        "updated_at": "2026-12-05 11:00:00"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop_apply.audit）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "后台/店铺管理"
+            }
+        },
+        "/admin/v1/shop/apply/{id}": {
+            "get": {
+                "tags": [
+                    "店铺申请"
+                ],
+                "summary": "店铺申请详情",
+                "operationId": "shop_apply.show",
+                "description": "需要权限：shop_apply.show。返回解密后的 real_name / id_card_no / credit_code，含地区关联（province/city/district/township 及名称）与审核人 auditor；不返回 subject_code。",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "店铺申请 ID",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 12
+                    },
+                    {
+                        "$ref": "#/components/parameters/AdminAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功；申请不存在时 HTTP 200 且 code=0",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": {
+                                        "id": 12,
+                                        "subject_type": 0,
+                                        "real_name": "张三",
+                                        "id_card_no": "110101199001011234",
+                                        "id_card_front": "uploads/shop/apply/idcard_front.jpg",
+                                        "id_card_back": "uploads/shop/apply/idcard_back.jpg",
+                                        "credit_code": null,
+                                        "business_license": null,
+                                        "is_small_amount": 1,
+                                        "shop_name": "张三数码优选",
+                                        "province_id": 11,
+                                        "city_id": 1101,
+                                        "district_id": 110101,
+                                        "township_id": 110101001,
+                                        "address": "东华门街道某某路 1 号",
+                                        "contact_phone": "13800138000",
+                                        "id_card_no_hash": "8f14e45fceea167a5a36dedd4bea2543f5f0b7c1c2f417c3c6f2a1d4b5e6c7d8",
+                                        "apply_no": "SH20260101ABC123",
+                                        "user_id": 1,
+                                        "status": 1,
+                                        "audit_remark": "资料齐全，审核通过",
+                                        "auditor_id": 1,
+                                        "audited_at": "2026-12-05 11:00:00",
+                                        "created_at": "2026-12-05 10:00:00",
+                                        "updated_at": "2026-12-05 11:00:00",
+                                        "created_at_ts": 1796109600,
+                                        "updated_at_ts": 1796113200,
+                                        "province": {
+                                            "id": 11,
+                                            "name": "北京市"
+                                        },
+                                        "city": {
+                                            "id": 1101,
+                                            "name": "北京市"
+                                        },
+                                        "district": {
+                                            "id": 110101,
+                                            "name": "东城区"
+                                        },
+                                        "township": {
+                                            "id": 110101001,
+                                            "name": "东华门街道"
+                                        },
+                                        "province_name": "北京市",
+                                        "city_name": "北京市",
+                                        "district_name": "东城区",
+                                        "township_name": "东华门街道",
+                                        "auditor": {
+                                            "id": 1,
+                                            "username": "admin",
+                                            "nickname": "超级管理员",
+                                            "phone": "13800000000",
+                                            "avatar": "",
+                                            "status": 1,
+                                            "role_ids": "1",
+                                            "role_names": "超级管理员",
+                                            "created_at": "2026-01-01 00:00:00",
+                                            "updated_at": "2026-01-01 00:00:00",
+                                            "created_at_ts": 1767196800,
+                                            "updated_at_ts": 1767196800
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop_apply.show）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "后台/店铺管理"
+            }
+        },
         "/admin/v1/common/user-column-preference/{key}": {
             "get": {
                 "tags": [
@@ -7817,6 +8194,676 @@
                     }
                 },
                 "x-apifox-folder": "前台/OCR识别"
+            }
+        },
+        "/api/v1/shop/apply": {
+            "post": {
+                "tags": [
+                    "店铺申请"
+                ],
+                "summary": "提交店铺入驻申请",
+                "operationId": "post.api.v1.shop.apply",
+                "description": "提交店铺入驻申请。同一用户存在待审核申请时不可重复提交；自然人（subject_type=0）最多申请 1 家店铺，且 is_small_amount 必须为 1；个体户/企业（subject_type=1/2）最多申请 3 家店铺，需提供统一社会信用代码与营业执照。被驳回（status=2）或用户撤销（status=3）后可重新申请。real_name、id_card_no、credit_code 服务端加密存储，不参与明文比对。成功时 data 为空数组；业务校验失败时 HTTP 200 且 code=0，msg 为失败原因。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/AppAuthorization"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "subject_type",
+                                    "real_name",
+                                    "id_card_no",
+                                    "id_card_front",
+                                    "id_card_back",
+                                    "is_small_amount",
+                                    "shop_name",
+                                    "province_id",
+                                    "city_id",
+                                    "district_id",
+                                    "township_id",
+                                    "address",
+                                    "contact_phone"
+                                ],
+                                "properties": {
+                                    "subject_type": {
+                                        "type": "integer",
+                                        "enum": [
+                                            0,
+                                            1,
+                                            2
+                                        ],
+                                        "description": "主体类型 0:自然人 1:个体户 2:企业",
+                                        "example": 0
+                                    },
+                                    "real_name": {
+                                        "type": "string",
+                                        "maxLength": 50,
+                                        "description": "真实姓名（服务端加密存储）",
+                                        "example": "张三"
+                                    },
+                                    "id_card_no": {
+                                        "type": "string",
+                                        "pattern": "^\\d{17}[\\dXx]$",
+                                        "description": "身份证号，18 位，末位可为 X/x",
+                                        "example": "110101199001011234"
+                                    },
+                                    "id_card_front": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "身份证正面图片地址（私有路径）",
+                                        "example": "uploads/shop/apply/idcard_front.jpg"
+                                    },
+                                    "id_card_back": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "身份证反面图片地址（私有路径）",
+                                        "example": "uploads/shop/apply/idcard_back.jpg"
+                                    },
+                                    "credit_code": {
+                                        "type": "string",
+                                        "pattern": "^[0-9A-Z]{18}$",
+                                        "description": "统一社会信用代码，18 位大写字母/数字；subject_type 为 1 或 2 时必填",
+                                        "example": "91310000MA1K000000"
+                                    },
+                                    "business_license": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "营业执照图片地址（私有路径）；subject_type 为 1 或 2 时必填",
+                                        "example": "uploads/shop/apply/business_license.jpg"
+                                    },
+                                    "is_small_amount": {
+                                        "type": "integer",
+                                        "enum": [
+                                            0,
+                                            1
+                                        ],
+                                        "description": "是否零星小额 1:年交易额≤10万 0:超过10万。自然人必填且只能为 1；个体户/企业可为 0 或 1",
+                                        "example": 1
+                                    },
+                                    "shop_name": {
+                                        "type": "string",
+                                        "maxLength": 128,
+                                        "description": "店铺名称",
+                                        "example": "张三数码优选"
+                                    },
+                                    "province_id": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "省份 ID（地址库 area.json 的 id）",
+                                        "example": 11
+                                    },
+                                    "city_id": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "城市 ID",
+                                        "example": 1101
+                                    },
+                                    "district_id": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "区县 ID",
+                                        "example": 110101
+                                    },
+                                    "township_id": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "description": "乡镇/街道 ID，0 表示未匹配",
+                                        "example": 110101001
+                                    },
+                                    "address": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "详细地址",
+                                        "example": "东华门街道某某路 1 号"
+                                    },
+                                    "contact_phone": {
+                                        "type": "string",
+                                        "pattern": "^1[3-9]\\d{9}$",
+                                        "description": "联系电话，11 位手机号",
+                                        "example": "13800138000"
+                                    }
+                                },
+                                "example": {
+                                    "subject_type": 0,
+                                    "real_name": "张三",
+                                    "id_card_no": "110101199001011234",
+                                    "id_card_front": "uploads/shop/apply/idcard_front.jpg",
+                                    "id_card_back": "uploads/shop/apply/idcard_back.jpg",
+                                    "is_small_amount": 1,
+                                    "shop_name": "张三数码优选",
+                                    "province_id": 11,
+                                    "city_id": 1101,
+                                    "district_id": 110101,
+                                    "township_id": 110101001,
+                                    "address": "东华门街道某某路 1 号",
+                                    "contact_phone": "13800138000"
+                                }
+                            },
+                            "example": {
+                                "subject_type": 0,
+                                "real_name": "张三",
+                                "id_card_no": "110101199001011234",
+                                "id_card_front": "uploads/shop/apply/idcard_front.jpg",
+                                "id_card_back": "uploads/shop/apply/idcard_back.jpg",
+                                "is_small_amount": 1,
+                                "shop_name": "张三数码优选",
+                                "province_id": 11,
+                                "city_id": 1101,
+                                "district_id": 110101,
+                                "township_id": 110101001,
+                                "address": "东华门街道某某路 1 号",
+                                "contact_phone": "13800138000"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "提交成功；业务校验失败时 code=0，msg 为失败原因（如「您已提交申请，无需重复提交」「自然人只能申请一家店铺」「该主体最多申请 3 家店铺」）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": []
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "前台/店铺申请"
+            },
+            "get": {
+                "tags": [
+                    "店铺申请"
+                ],
+                "summary": "我的店铺申请列表",
+                "operationId": "get.api.v1.shop.apply",
+                "description": "当前登录用户的店铺申请列表（分页），仅返回摘要字段，不含证件与地址明文。status：0=待审核 1=审核通过 2=审核驳回 3=已撤销。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/AppAuthorization"
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "页码，默认 1",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        },
+                        "example": 1
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "每页条数，默认 10",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 10
+                        },
+                        "example": 10
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": [
+                                        {
+                                            "id": 12,
+                                            "subject_type": 0,
+                                            "shop_name": "张三数码优选",
+                                            "contact_phone": "13800138000",
+                                            "apply_no": "SH20260101ABC123",
+                                            "user_id": 1,
+                                            "status": 0,
+                                            "audit_remark": "",
+                                            "audited_at": null,
+                                            "created_at": "2026-12-05 10:00:00",
+                                            "updated_at": "2026-12-05 10:00:00",
+                                            "created_at_ts": 1796109600,
+                                            "updated_at_ts": 1796109600
+                                        }
+                                    ],
+                                    "page": 1,
+                                    "total": 1
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "前台/店铺申请"
+            },
+            "put": {
+                "tags": [
+                    "店铺申请"
+                ],
+                "summary": "编辑店铺申请",
+                "operationId": "put.api.v1.shop.apply",
+                "description": "被驳回（status=2）或已撤销（status=3）后修改申请并重新提交。请求体与提交申请一致，额外必传 id；提交后 status 重置为 0（待审核）。成功时返回更新后的申请数据；申请不存在时 HTTP 200 且 code=0。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/AppAuthorization"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "id",
+                                    "subject_type",
+                                    "real_name",
+                                    "id_card_no",
+                                    "id_card_front",
+                                    "id_card_back",
+                                    "is_small_amount",
+                                    "shop_name",
+                                    "province_id",
+                                    "city_id",
+                                    "district_id",
+                                    "township_id",
+                                    "address",
+                                    "contact_phone"
+                                ],
+                                "properties": {
+                                    "id": {
+                                        "type": "integer",
+                                        "description": "申请 ID",
+                                        "example": 12
+                                    },
+                                    "subject_type": {
+                                        "type": "integer",
+                                        "enum": [
+                                            0,
+                                            1,
+                                            2
+                                        ],
+                                        "description": "主体类型 0:自然人 1:个体户 2:企业",
+                                        "example": 0
+                                    },
+                                    "real_name": {
+                                        "type": "string",
+                                        "maxLength": 50,
+                                        "description": "真实姓名",
+                                        "example": "张三"
+                                    },
+                                    "id_card_no": {
+                                        "type": "string",
+                                        "pattern": "^\\d{17}[\\dXx]$",
+                                        "description": "身份证号，18 位，末位可为 X/x",
+                                        "example": "110101199001011234"
+                                    },
+                                    "id_card_front": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "身份证正面图片地址（私有路径）",
+                                        "example": "uploads/shop/apply/idcard_front.jpg"
+                                    },
+                                    "id_card_back": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "身份证反面图片地址（私有路径）",
+                                        "example": "uploads/shop/apply/idcard_back.jpg"
+                                    },
+                                    "credit_code": {
+                                        "type": "string",
+                                        "pattern": "^[0-9A-Z]{18}$",
+                                        "description": "统一社会信用代码，18 位大写字母/数字；subject_type 为 1 或 2 时必填",
+                                        "example": "91310000MA1K000000"
+                                    },
+                                    "business_license": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "营业执照图片地址（私有路径）；subject_type 为 1 或 2 时必填",
+                                        "example": "uploads/shop/apply/business_license.jpg"
+                                    },
+                                    "is_small_amount": {
+                                        "type": "integer",
+                                        "enum": [
+                                            0,
+                                            1
+                                        ],
+                                        "description": "是否零星小额 1:年交易额≤10万 0:超过10万。自然人必填且只能为 1；个体户/企业可为 0 或 1",
+                                        "example": 1
+                                    },
+                                    "shop_name": {
+                                        "type": "string",
+                                        "maxLength": 128,
+                                        "description": "店铺名称",
+                                        "example": "张三数码优选"
+                                    },
+                                    "province_id": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "省份 ID（地址库 area.json 的 id）",
+                                        "example": 11
+                                    },
+                                    "city_id": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "城市 ID",
+                                        "example": 1101
+                                    },
+                                    "district_id": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "区县 ID",
+                                        "example": 110101
+                                    },
+                                    "township_id": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "description": "乡镇/街道 ID，0 表示未匹配",
+                                        "example": 110101001
+                                    },
+                                    "address": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "详细地址",
+                                        "example": "东华门街道某某路 1 号"
+                                    },
+                                    "contact_phone": {
+                                        "type": "string",
+                                        "pattern": "^1[3-9]\\d{9}$",
+                                        "description": "联系电话，11 位手机号",
+                                        "example": "13800138000"
+                                    }
+                                }
+                            },
+                            "example": {
+                                "id": 12,
+                                "subject_type": 0,
+                                "real_name": "张三",
+                                "id_card_no": "110101199001011234",
+                                "id_card_front": "uploads/shop/apply/idcard_front.jpg",
+                                "id_card_back": "uploads/shop/apply/idcard_back.jpg",
+                                "is_small_amount": 1,
+                                "shop_name": "张三数码优选",
+                                "province_id": 11,
+                                "city_id": 1101,
+                                "district_id": 110101,
+                                "township_id": 110101001,
+                                "address": "东华门街道某某路 1 号",
+                                "contact_phone": "13800138000"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "提交成功，返回更新后的申请；申请不存在时 code=0，msg 为失败原因",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": {
+                                        "id": 12,
+                                        "apply_no": "SH20260101ABC123",
+                                        "shop_name": "张三数码优选",
+                                        "status": 0,
+                                        "updated_at": "2026-12-05 12:00:00"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "前台/店铺申请"
+            }
+        },
+        "/api/v1/shop/apply/{id}": {
+            "get": {
+                "tags": [
+                    "店铺申请"
+                ],
+                "summary": "店铺申请详情",
+                "operationId": "get.api.v1.shop.apply.id.",
+                "description": "仅可查看本人的店铺申请。real_name、id_card_no、credit_code 为解密后的明文；不返回 subject_code。含省市区街道关联对象与名称字段。非本人查看时 HTTP 200 且 code=0。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/AppAuthorization"
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "店铺申请 ID",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 12
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功；申请不存在或无权限时 code=0，msg 为失败原因",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": {
+                                        "id": 12,
+                                        "subject_type": 0,
+                                        "real_name": "张三",
+                                        "id_card_no": "110101199001011234",
+                                        "id_card_front": "uploads/shop/apply/idcard_front.jpg",
+                                        "id_card_back": "uploads/shop/apply/idcard_back.jpg",
+                                        "credit_code": null,
+                                        "business_license": null,
+                                        "is_small_amount": 1,
+                                        "shop_name": "张三数码优选",
+                                        "province_id": 11,
+                                        "city_id": 1101,
+                                        "district_id": 110101,
+                                        "township_id": 110101001,
+                                        "address": "东华门街道某某路 1 号",
+                                        "contact_phone": "13800138000",
+                                        "id_card_no_hash": "8f14e45fceea167a5a36dedd4bea2543f5f0b7c1c2f417c3c6f2a1d4b5e6c7d8",
+                                        "apply_no": "SH20260101ABC123",
+                                        "user_id": 1,
+                                        "status": 1,
+                                        "audit_remark": "资料齐全，审核通过",
+                                        "auditor_id": 1,
+                                        "audited_at": "2026-12-05 11:00:00",
+                                        "created_at": "2026-12-05 10:00:00",
+                                        "updated_at": "2026-12-05 11:00:00",
+                                        "created_at_ts": 1796109600,
+                                        "updated_at_ts": 1796113200,
+                                        "province": {
+                                            "id": 11,
+                                            "name": "北京市"
+                                        },
+                                        "city": {
+                                            "id": 1101,
+                                            "name": "北京市"
+                                        },
+                                        "district": {
+                                            "id": 110101,
+                                            "name": "东城区"
+                                        },
+                                        "township": {
+                                            "id": 110101001,
+                                            "name": "东华门街道"
+                                        },
+                                        "province_name": "北京市",
+                                        "city_name": "北京市",
+                                        "district_name": "东城区",
+                                        "township_name": "东华门街道"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "前台/店铺申请"
+            }
+        },
+        "/api/v1/shop/apply/cancel": {
+            "post": {
+                "tags": [
+                    "店铺申请"
+                ],
+                "summary": "撤销店铺申请",
+                "operationId": "post.api.v1.shop.apply.cancel",
+                "description": "用户撤销本人待审核（status=0）的店铺申请，成功后 status 变为 3（已撤销）。非本人或状态非待审核时 HTTP 200 且 code=0。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/AppAuthorization"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "id"
+                                ],
+                                "properties": {
+                                    "id": {
+                                        "type": "integer",
+                                        "description": "待撤销的店铺申请 ID",
+                                        "example": 12
+                                    }
+                                }
+                            },
+                            "example": {
+                                "id": 12
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "撤销成功；没有可撤销的申请或无权限时 code=0，msg 为失败原因",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": []
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "前台/店铺申请"
             }
         }
     },
