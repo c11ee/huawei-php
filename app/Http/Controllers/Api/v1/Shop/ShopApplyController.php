@@ -8,77 +8,26 @@ use App\Models\Shop\Shop;
 use App\Models\Shop\ShopAdmin;
 use App\Models\Shop\ShopApply;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ShopApplyController extends Controller
 {
-    /** 提交申请 */
+    /** 提交申请(新建) */
     public function store(Request $request)
     {
-        $validated = $this->validateData($request);
-        $userId = $request->user()->id;
+        // 新建只允许创建, 避免通过新增接口携带 id 改写他人申请
+        if ($request->filled('id')) {
+            return ApiResponse::error('提交申请无需传入 id');
+        }
 
-        // 当前身份
-        $subject_type = (int) $validated['subject_type'];
-
-        // 身份证号规范化(末位 x 统一大写), 保证同一证件每次得到相同哈希
-        $plain_id_card_no = strtoupper(trim($validated['id_card_no']));
-
-        // 主体唯一编号: 用哈希做等值检索和去重
-        // encrypt 使用随机 IV, 同一明文每次密文都不同, 无法用密文比对, 也不应解密全表比对
-        // 自然人 = 身份证号哈希, 个体户/企业 = 统一社会信用代码哈希
-        $subject_code = $subject_type === 0
-            ? hash('sha256', $plain_id_card_no)
-            : hash('sha256', strtoupper(trim($validated['credit_code'])));
-
-        // 同一主体最多可申请店铺数: 自然人 1 家, 其他身份(个体户/企业) 3 家
-        // 待审核/已通过视为已占用, 被驳回或撤销的可以重新申请
-        $max_count = $subject_type === 0 ? 1 : 3;
-
-        // 校验和写入放在同一事务里加锁, 避免并发提交同时通过校验而超出上限
-        $error = DB::transaction(function () use ($validated, $userId, $subject_type, $subject_code, $max_count, $plain_id_card_no) {
-            $pending = ShopApply::where('user_id', $userId)
-                ->where('status', 0)
-                ->lockForUpdate()
-                ->first();
-            if ($pending) {
-                return '您已提交申请，无需重复提交';
-            }
-
-            $apply_count = ShopApply::where('subject_type', $subject_type === 0 ? 0 : [1, 2])
-                ->where('subject_code', $subject_code)
-                ->whereIn('status', [0, 1])
-                ->lockForUpdate()
-                ->get()
-                ->count();
-            if ($apply_count >= $max_count) {
-                return $subject_type === 0 ? '自然人只能申请一家店铺' : '该主体最多申请 3 家店铺';
-            }
-
-            // 加密存储(仅用于展示时 decrypt, 不参与比对)
-            ShopApply::create(array_merge(
-                $validated,
-                [
-                    'real_name'       => encrypt($validated['real_name']),
-                    'id_card_no'      => encrypt($plain_id_card_no),
-                    'id_card_no_hash' => $subject_type === 0 ? $subject_code : null,
-                    'credit_code'     => $subject_type === 0 ? null : encrypt($validated['credit_code']),
-                    'subject_code'    => $subject_code,
-                    // 单号: SH + 年月日 + 6位随机(共16位), 唯一性由唯一索引保证
-                    'apply_no'        => 'SH' . now()->format('Ymd') . strtoupper(Str::random(6)),
-                    'user_id'         => $userId,
-                ]
-            ));
-
-            return null;
-        });
-
-        if ($error !== null) {
+        $error = $this->saveApply($request, null);
+        if ($error) {
             return ApiResponse::error($error);
         }
 
-        return ApiResponse::success();
+        return ApiResponse::success([]);
     }
 
     /** 用户撤销待审核的店铺申请 */
@@ -96,7 +45,7 @@ class ShopApplyController extends Controller
             return ApiResponse::error('没有可撤销的申请');
         }
 
-        if ($shopApply->user_id !== $request->user()->id) {
+        if ((int) $shopApply->user_id !== (int) $request->user()->id) {
             return ApiResponse::error('您没有权限撤销该店铺申请');
         }
 
@@ -105,28 +54,19 @@ class ShopApplyController extends Controller
         return ApiResponse::success();
     }
 
-    /** 编辑申请 (驳回用户再次提交申请, 还是同个申请) */
+    /** 编辑申请 (驳回/撤销后再次提交, 还是同个申请) */
     public function update(Request $request)
     {
-        $validated = $this->validateData($request);
-        $shopApply = ShopApply::where('id', $request->input('id'))
-            ->where('user_id', $request->user()->id)
-            ->first();
+        $validated = $request->validate([
+            'id' => 'required|integer|min:1',
+        ]);
 
-        if (!$shopApply) {
-            return ApiResponse::error('申请不存在');
+        $error = $this->saveApply($request, (int) $validated['id']);
+        if ($error) {
+            return ApiResponse::error($error);
         }
 
-        $shopApply->update(array_merge(
-            $validated,
-            [
-                'status' => 0,
-            ]
-        ));
-
-        $shopApply->save();
-
-        return ApiResponse::success($shopApply);
+        return ApiResponse::success([]);
     }
 
     /** 获取用户关联的店铺 */
@@ -153,16 +93,26 @@ class ShopApplyController extends Controller
         // 分页
         $shopApplies = $query->paginate($limit);
 
+        // 已开通店铺的申请(存在 shop_admin 即视为已开通), 前端据此隐藏“开通店铺”入口
+        $activatedApplyIds = ShopAdmin::whereIn('apply_id', $shopApplies->getCollection()->pluck('id'))
+            ->pluck('apply_id')
+            ->all();
+
         // 遍历每一条，隐藏 append 的 city 字段
-        $shopApplies->through(fn($item) => $item->makeHidden([
-            'city',
-            'city_name',
-            'district',
-            'district_name',
-            'province',
-            'province_name',
-            'township_name'
-        ]));
+        $shopApplies->through(function ($item) use ($activatedApplyIds) {
+            $item->makeHidden([
+                'city',
+                'city_name',
+                'district',
+                'district_name',
+                'province',
+                'province_name',
+                'township_name'
+            ]);
+            $item->is_activated = in_array($item->id, $activatedApplyIds);
+
+            return $item;
+        });
 
         return ApiResponse::success([
             'data'  => $shopApplies->items(),
@@ -181,11 +131,12 @@ class ShopApplyController extends Controller
             return ApiResponse::error('申请不存在');
         }
 
-        $shopApply->makeHidden(['subject_code']);
-
-        if ($shopApply->user_id !== $request->user()->id) {
+        if ((int) $shopApply->user_id !== (int) $request->user()->id) {
             return ApiResponse::error('您没有权限查看该店铺申请');
         }
+
+        // 主体哈希只用于服务端去重, 不返回给客户端; 身份证号解密后仅供本人查看
+        $shopApply->makeHidden(['subject_code', 'id_card_no_hash']);
 
         // 解密
         $shopApply->real_name = decrypt($shopApply->real_name);
@@ -195,7 +146,88 @@ class ShopApplyController extends Controller
         return ApiResponse::success($shopApply);
     }
 
-    public function validateData(Request $request)
+    /**
+     * 用户开通店铺(审核通过后设置店铺账号密码), 生成 shop_admin 和 shop 数据
+     */
+    public function activate(Request $request)
+    {
+        $validated = $request->validate([
+            'apply_id'         => 'required|integer|min:1',
+            'username'         => 'required|string|max:50',
+            'password'         => 'required|string|min:8|max:20',
+            'confirm_password' => 'required|string|min:8|max:20',
+        ]);
+
+        if ($validated['password'] !== $validated['confirm_password']) {
+            return ApiResponse::error('两次输入密码不一致');
+        }
+
+        $userId = (int) $request->user()->id;
+
+        try {
+            $error = DB::transaction(function () use ($validated, $userId) {
+                // 加锁查询, 避免并发重复开通
+                $shopApply = ShopApply::where('id', $validated['apply_id'])
+                    ->where('user_id', $userId)
+                    ->lockForUpdate()
+                    ->first();
+                if (!$shopApply) {
+                    return '申请不存在';
+                }
+
+                // 只有审核通过(1)的申请才能开通店铺
+                if ((int) $shopApply->status !== 1) {
+                    return '申请未通过审核，无法开通店铺';
+                }
+
+                // 一个申请只能开通一次
+                if (ShopAdmin::where('apply_id', $shopApply->id)->exists()) {
+                    return '该申请已开通店铺，请勿重复提交';
+                }
+
+                // 店铺账号全平台唯一
+                if (ShopAdmin::where('username', $validated['username'])->exists()) {
+                    return '该店铺账号已被使用';
+                }
+
+                $shopAdmin = ShopAdmin::create([
+                    'apply_id'      => $shopApply->id,
+                    'subject_type'  => $shopApply->subject_type,
+                    'subject_code'  => $shopApply->subject_code,
+                    'contact_phone' => $shopApply->contact_phone,
+                    'username'      => $validated['username'],
+                    'password'      => bcrypt($validated['password']),
+                ]);
+
+                Shop::create([
+                    'shop_admin_id' => $shopAdmin->id,
+                    'subject_type'  => $shopApply->subject_type,
+                    'shop_name'     => $shopApply->shop_name,
+                    'province_id'   => $shopApply->province_id,
+                    'city_id'       => $shopApply->city_id,
+                    'district_id'   => $shopApply->district_id,
+                    'township_id'   => $shopApply->township_id,
+                    'address'       => $shopApply->address,
+                    'contact_phone' => $shopApply->contact_phone,
+                ]);
+
+                return null;
+            });
+        } catch (\Throwable $e) {
+            // 异常必须抛出事务, 否则部分写入会被提交; 这里统一兜底并记录日志
+            report($e);
+
+            return ApiResponse::error('店铺开通失败，请稍后重试');
+        }
+
+        if ($error !== null) {
+            return ApiResponse::error($error);
+        }
+
+        return ApiResponse::success();
+    }
+
+    private function validateData(Request $request)
     {
         // 自然人主体必须符合零星小额标准
         $isNatural = (int) $request->input('subject_type') === 0;
@@ -221,5 +253,126 @@ class ShopApplyController extends Controller
         ], []);
 
         return $data;
+    }
+
+    /**
+     * 创建或重新提交店铺申请
+     *
+     * @param  int|null  $shopApplyId  为 null 表示新建, 否则为驳回/撤销后再次提交的申请 ID
+     * @return string|null  错误信息, null 表示成功
+     */
+    private function saveApply(Request $request, ?int $shopApplyId): ?string
+    {
+        $validated = $this->validateData($request);
+        $userId = (int) $request->user()->id;
+
+        // 当前身份
+        $subjectType = (int) $validated['subject_type'];
+
+        // 身份证号/统一社会信用代码规范化(末位 x 统一大写), 保证同一主体每次得到相同哈希
+        $plainIdCardNo = strtoupper(trim($validated['id_card_no']));
+        $plainCreditCode = $subjectType === 0 ? null : strtoupper(trim($validated['credit_code']));
+
+        // 主体唯一编号: 用哈希做等值检索和去重
+        // encrypt 使用随机 IV, 同一明文每次密文都不同, 无法用密文比对, 也不应解密全表比对
+        // 自然人 = 身份证号哈希, 个体户/企业 = 统一社会信用代码哈希
+        $subjectCode = hash('sha256', $subjectType === 0 ? $plainIdCardNo : $plainCreditCode);
+
+        // 同一主体最多可申请店铺数: 自然人 1 家, 其他身份(个体户/企业) 3 家
+        // 待审核/已通过视为已占用, 被驳回或撤销的可以重新申请
+        $maxCount = $subjectType === 0 ? 1 : 3;
+
+        // 按主体加互斥锁: shop_apply 对 subject_code 没有唯一约束,
+        // 仅靠事务 + 行锁在"尚无记录"时无法阻止并发插入, 需用缓存锁把校验和写入串行化
+        $lock = Cache::lock('shop-apply-subject:' . $subjectCode, 10);
+        if (!$lock->get()) {
+            return '操作过于频繁，请稍后再试';
+        }
+
+        try {
+            return DB::transaction(function () use (
+                $validated,
+                $userId,
+                $shopApplyId,
+                $subjectType,
+                $subjectCode,
+                $maxCount,
+                $plainIdCardNo,
+                $plainCreditCode
+            ) {
+                if ($shopApplyId !== null) {
+                    // 编辑: 必须存在且属于当前用户
+                    $apply = ShopApply::where('id', $shopApplyId)
+                        ->where('user_id', $userId)
+                        ->lockForUpdate()
+                        ->first();
+                    if (!$apply) {
+                        return '申请不存在';
+                    }
+                    // 只允许驳回(2)/用户撤销(3)的申请重新提交, 已通过/待审核的不可修改
+                    if (!in_array((int) $apply->status, [2, 3], true)) {
+                        return '仅被驳回或已撤销的申请可修改后重新提交';
+                    }
+                } else {
+                    $pending = ShopApply::where('user_id', $userId)
+                        ->where('status', 0)
+                        ->lockForUpdate()
+                        ->first();
+                    if ($pending) {
+                        return '您已提交申请，无需重复提交';
+                    }
+                }
+
+                $applyCount = ShopApply::where('subject_code', $subjectCode)
+                    ->whereIn('status', [0, 1])
+                    // 编辑时排除自身, 避免自身占用数影响上限判断
+                    ->when($shopApplyId !== null, fn($query) => $query->where('id', '!=', $shopApplyId))
+                    ->lockForUpdate()
+                    ->get()
+                    ->count();
+                if ($applyCount >= $maxCount) {
+                    return $subjectType === 0 ? '自然人只能申请一家店铺' : '该主体最多申请 3 家店铺';
+                }
+
+                // 加密存储(仅用于展示时 decrypt, 不参与比对)
+                $data = [
+                    'subject_type'     => $subjectType,
+                    'real_name'        => encrypt($validated['real_name']),
+                    'id_card_no'       => encrypt($plainIdCardNo),
+                    'id_card_front'    => $validated['id_card_front'],
+                    'id_card_back'     => $validated['id_card_back'],
+                    'credit_code'      => $subjectType === 0 ? null : encrypt($plainCreditCode),
+                    'business_license' => $subjectType === 0 ? null : ($validated['business_license'] ?? null),
+                    'is_small_amount'  => (int) ($validated['is_small_amount'] ?? 0),
+                    'shop_name'        => $validated['shop_name'],
+                    'province_id'      => $validated['province_id'],
+                    'city_id'          => $validated['city_id'],
+                    'district_id'      => $validated['district_id'],
+                    'township_id'      => $validated['township_id'],
+                    'address'          => $validated['address'],
+                    'contact_phone'    => $validated['contact_phone'],
+                    'id_card_no_hash'  => $subjectType === 0 ? $subjectCode : null,
+                    'subject_code'     => $subjectCode,
+                ];
+
+                if ($shopApplyId !== null) {
+                    // 驳回后重新提交: 重置为待审核, 清空审核信息, 保留原申请单号
+                    $data['status'] = 0;
+                    $data['audit_remark'] = '';
+                    $data['audited_at'] = null;
+                    $data['auditor_id'] = null;
+                    $apply->update($data);
+                } else {
+                    // 单号: SH + 年月日 + 6位随机(共16位), 唯一性由唯一索引保证
+                    $data['apply_no'] = 'SH' . now()->format('Ymd') . strtoupper(Str::random(6));
+                    $data['user_id'] = $userId;
+                    ShopApply::create($data);
+                }
+
+                return null;
+            });
+        } finally {
+            $lock->release();
+        }
     }
 }

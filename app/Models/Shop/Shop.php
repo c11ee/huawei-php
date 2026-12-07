@@ -2,10 +2,8 @@
 
 namespace App\Models\Shop;
 
-use App\Models\Auth\AppUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Shop extends Model
 {
@@ -13,13 +11,9 @@ class Shop extends Model
 
     protected $guarded = [];
 
-    public function user(): BelongsTo
+    /** 所属店铺账号 */
+    public function admin(): BelongsTo
     {
-        return $this->belongsTo(AppUser::class, 'user_id');
-    }
-
-    public function admins(): HasMany
-    {
-        return $this->hasMany(ShopAdmin::class, 'shop_id');
+        return $this->belongsTo(ShopAdmin::class, 'shop_admin_id');
     }
 }

@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Admin\v1\Auth;
 
-use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use App\Models\Shop\ShopAdmin;
 use App\Traits\PermissionPayloadTrait;
 use App\Traits\TokenTrait;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
 class ShopAuthController extends Controller
@@ -86,7 +86,7 @@ class ShopAuthController extends Controller
             'id' => $admin->id,
             'user_type' => 'shop',
             'username' => $admin->username,
-            'shop_id' => $admin->shop_id,
+            'shop_id' => $admin->shop?->id,
             'shop_name' => $admin->shop?->shop_name,
             'status' => $admin->status,
             'role_names' => $admin->roles->pluck('name')->implode(','),

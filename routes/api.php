@@ -102,6 +102,7 @@ Route::prefix('api')->group(function () {
                 Route::post('/apply', [ShopApplyController::class, 'store']);
                 Route::post('/apply/cancel', [ShopApplyController::class, 'cancel']);
                 Route::put('/apply', [ShopApplyController::class, 'update']);
+                Route::post('/apply/activate', [ShopApplyController::class, 'activate']);
             });
         });
     });

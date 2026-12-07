@@ -10,15 +10,16 @@ use Illuminate\Http\Request;
 
 class ShopApplyController extends Controller
 {
-    /** 后台列表 */
+    /** 店铺申请列表 */
     public function index(Request $request)
     {
         $limit = $request->input('limit', 10);
-        $status = $request->input('status', 0);
+        // 不传 status 表示查询全部状态
+        $status = $request->input('status');
         $keyword = $request->input('keyword', '');
 
         $query = ShopApply::query()
-            ->where('status', $status)
+            ->when($status !== null && $status !== '', fn($query) => $query->where('status', (int) $status))
             ->select([
                 'id',
                 'subject_type',
@@ -83,7 +84,8 @@ class ShopApplyController extends Controller
             return ApiResponse::error('申请不存在');
         }
 
-        $shopApply->makeHidden(['subject_code']);
+        // 主体哈希仅用于服务端去重, 不返回给客户端
+        $shopApply->makeHidden(['subject_code', 'id_card_no_hash']);
 
         // 解密
         $shopApply->real_name = decrypt($shopApply->real_name);
@@ -102,29 +104,27 @@ class ShopApplyController extends Controller
         $validated = $request->validate([
             'id'           => 'required|integer',
             'status'       => 'required|integer|in:1,2',
-            'audit_remark' => 'required|string|max:255',
+            'audit_remark' => 'nullable|string|max:255',
         ]);
+
+        // 驳回必须填写审核备注，通过时可留空
+        if ((int) $validated['status'] === 2 && trim((string) ($validated['audit_remark'] ?? '')) === '') {
+            return ApiResponse::error('驳回时请填写审核备注');
+        }
 
         $shopApply = ShopApply::find($validated['id']);
         if (!$shopApply) {
             return ApiResponse::error('申请不存在');
         }
 
-        // 需要判断驳回时将 店铺还有店铺账号 禁用
-        // 如果重复审核通过需提示, 数据已存在
-        // 通过时, 需要在 店铺,店铺账号 增加一条数据
-
         $shopApply->update([
             'status'       => $validated['status'],
-            'audit_remark' => $validated['audit_remark'],
+            'audit_remark' => $validated['audit_remark'] ?? '',
             'auditor_id'   => $request->user()->id,
             'audited_at'   => now(),
         ]);
 
         $shopApply->save();
-
-        if ($shopApply->status === 1) {
-        }
 
         return ApiResponse::success($shopApply);
     }

@@ -21,6 +21,8 @@ class PermissionResource extends JsonResource
             'path' => $this->path,
             'icon' => $this->icon,
             'type' => $this->type,
+            'permission_type' => (int) $this->permission_type,
+            'guard_name' => $this->guard_name,
             'sort' => $this->sort,
             'remark' => $this->remark,
             'parent_id' => $this->parent_id,

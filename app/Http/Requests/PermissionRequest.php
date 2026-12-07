@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Spatie\Permission\Guard;
 
 class PermissionRequest extends FormRequest
 {
@@ -28,8 +29,9 @@ class PermissionRequest extends FormRequest
                 'required',
                 'string',
                 'max:255',
-                // 校验是否有重复
+                // 校验是否有重复：同一归属端（guard_name）内唯一，两端可使用相同标识
                 Rule::unique('permissions', 'name')
+                    ->where('guard_name', $this->guardName())
                     // 校验唯一时, 忽略某一行
                     ->ignore(
                         $this->isMethod('POST') ? null : $this->route('id')
@@ -43,6 +45,16 @@ class PermissionRequest extends FormRequest
             'remark' => 'nullable|string|max:255',
             'parent_id' => 'nullable|integer|min:0',
         ];
+    }
+
+    /**
+     * 归属端对应的 Spatie guard_name
+     */
+    private function guardName(): string
+    {
+        $user = $this->user();
+
+        return $user ? Guard::getDefaultName($user) : 'sanctum';
     }
 
     public function messages(): array

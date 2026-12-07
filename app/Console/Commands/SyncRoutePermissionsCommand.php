@@ -6,14 +6,15 @@ use Illuminate\Console\Command;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Route as RouteFacade;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 
 class SyncRoutePermissionsCommand extends Command
 {
     protected $signature = 'permissions:sync-routes
-                            {--guard=sanctum : Spatie guard_name}
                             {--prefix=admin : 只同步 URI 以此前缀开头的路由}
+                            {--end= : 只同步指定归属端（system/shop），不传则按路由归属自动判断}
                             {--dry-run : 仅预览，不写入数据库}';
 
     protected $description = '从路由生成三层权限树：固定模块 → 资源菜单 → 按钮';
@@ -28,13 +29,54 @@ class SyncRoutePermissionsCommand extends Command
         'restore'       => '恢复',
     ];
 
+    /**
+     * 无需权限点的路由。
+     * 这些路由没有 can: 中间件，但同步命令的权限 key 优先取路由 name；
+     * 没有 name 时还会退化为按 URI 解析，所以必须显式排除，否则会生成
+     * login.post、info.get 之类的无效权限点。
+     */
+    private const EXCLUDED_URIS = [
+        'admin/v1/login',
+        'admin/v1/refresh-token',
+        'admin/v1/logout',
+        'admin/v1/user/info',
+        'admin/v1/user/permissions',
+        'admin/v1/shop/login',
+        'admin/v1/shop/refresh-token',
+        'admin/v1/shop/logout',
+        'admin/v1/shop/user-info',
+        'admin/v1/shop/permissions',
+    ];
+
+    /** 归属端配置（来自 config/permission_sync.php 的 ends） */
+    private array $ends = [];
+
+    /** 归属端默认标识 */
+    private string $defaultEnd = 'system';
+
     // 入口
     public function handle(): int
     {
         // 参数解析
-        $guard = (string) $this->option('guard');
         $prefix = trim((string) $this->option('prefix'), '/');
         $dryRun = (bool) $this->option('dry-run');
+        $end = trim((string) $this->option('end'), '');
+
+        $this->ends = (array) config('permission_sync.ends', []);
+        $this->defaultEnd = array_key_first($this->ends) ?: 'system';
+
+        // permission_type 字段缺失时，Laravel 会静默丢弃该字段导致权限归属端写不进去
+        if (! Schema::hasColumn('permissions', 'permission_type')) {
+            $this->error('permissions 表缺少 permission_type 字段，请先执行对应的 SQL 或迁移。');
+
+            return self::FAILURE;
+        }
+
+        if ($end !== '' && ! isset($this->ends[$end])) {
+            $this->error("未知归属端 [{$end}]，可选：" . implode('/', array_keys($this->ends)));
+
+            return self::FAILURE;
+        }
 
         // 获取并过滤路由
         $routes = collect(RouteFacade::getRoutes())
@@ -46,10 +88,72 @@ class SyncRoutePermissionsCommand extends Command
             return self::SUCCESS;
         }
 
-        $modules = $this->moduleRows($guard);
-        $groups = $this->buildResourceGroups($routes, $guard);
+        // 按归属端分组：同一份路由树可能同时包含系统端与店铺端权限
+        $grouped = $routes->groupBy(fn(Route $route) => $this->resolveEnd($route, $end));
 
-        $this->printPreview($modules, $groups);
+        $total = 0;
+        foreach ($grouped as $endKey => $endRoutes) {
+            $endConfig = $this->ends[$endKey] ?? $this->ends[$this->defaultEnd];
+            // guard_name 取自归属端配置，不再使用命令行 --guard
+            $endGuard = (string) $endConfig['guard_name'];
+            $permissionType = (int) $endConfig['permission_type'];
+
+            $this->info(sprintf(
+                '同步归属端 [%s]（permission_type=%d, guard_name=%s），路由 %d 条。',
+                $endKey,
+                $permissionType,
+                $endGuard,
+                $endRoutes->count()
+            ));
+
+            $modules = $this->moduleRows($endGuard, $permissionType, $endKey);
+            $groups = $this->buildResourceGroups($endRoutes, $endGuard, $permissionType, $endKey);
+
+            $this->printPreview($modules, $groups);
+
+            if ($dryRun) {
+                continue;
+            }
+
+            $moduleIds = [];
+            foreach ($modules as $row) {
+                $moduleIds[$row['_slug']] = Permission::query()->updateOrCreate(
+                    ['name' => $row['name'], 'guard_name' => $endGuard],
+                    collect($row)->except('_slug')->all()
+                )->id;
+            }
+
+            $total += count($modules);
+
+            foreach ($groups as $group) {
+                $moduleId = $moduleIds[$group['module_slug']] ?? null;
+                if (! $moduleId) {
+                    continue;
+                }
+
+                // 扁平化：资源名与模块 slug 相同时，跳过中间资源菜单，按钮直接挂在模块下
+                $isFlat = ($group['resource']['name'] === $group['module_slug']);
+
+                if ($isFlat) {
+                    $parentId = $moduleId;
+                } else {
+                    $resourceModel = Permission::query()->updateOrCreate(
+                        ['name' => $group['resource']['name'], 'guard_name' => $endGuard],
+                        array_merge($group['resource'], ['parent_id' => $moduleId])
+                    );
+                    $parentId = $resourceModel->id;
+                    $total++;
+                }
+
+                foreach ($group['children'] as $child) {
+                    Permission::query()->updateOrCreate(
+                        ['name' => $child['name'], 'guard_name' => $endGuard],
+                        array_merge($child, ['parent_id' => $parentId])
+                    );
+                    $total++;
+                }
+            }
+        }
 
         if ($dryRun) {
             $this->info('dry-run 模式，未写入数据库。去掉 --dry-run 后执行写入。');
@@ -57,59 +161,47 @@ class SyncRoutePermissionsCommand extends Command
             return self::SUCCESS;
         }
 
-        $moduleIds = [];
-        foreach ($modules as $row) {
-            $moduleIds[$row['_slug']] = Permission::query()->updateOrCreate(
-                ['name' => $row['name'], 'guard_name' => $guard],
-                collect($row)->except('_slug')->all()
-            )->id;
-        }
-
-        $total = count($modules);
-
-        foreach ($groups as $group) {
-            $moduleId = $moduleIds[$group['module_slug']] ?? null;
-            if (! $moduleId) {
-                continue;
-            }
-
-            // 扁平化：资源名与模块 slug 相同时，跳过中间资源菜单，按钮直接挂在模块下
-            $isFlat = ($group['resource']['name'] === $group['module_slug']);
-
-            if ($isFlat) {
-                $parentId = $moduleId;
-            } else {
-                $resourceModel = Permission::query()->updateOrCreate(
-                    ['name' => $group['resource']['name'], 'guard_name' => $guard],
-                    array_merge($group['resource'], ['parent_id' => $moduleId])
-                );
-                $parentId = $resourceModel->id;
-                $total++;
-            }
-
-            foreach ($group['children'] as $child) {
-                Permission::query()->updateOrCreate(
-                    ['name' => $child['name'], 'guard_name' => $guard],
-                    array_merge($child, ['parent_id' => $parentId])
-                );
-                $total++;
-            }
-        }
-
-        $this->info(sprintf('已同步 %d 条权限（模块 + 资源菜单 + 按钮，guard: %s）。', $total, $guard));
+        $this->info(sprintf('已同步 %d 条权限（模块 + 资源菜单 + 按钮）。', $total));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * 解析路由归属端
+     *
+     * @param  string  $forced  命令行 --end 指定的归属端，非空时优先
+     */
+    private function resolveEnd(Route $route, string $forced): string
+    {
+        if ($forced !== '') {
+            return $forced;
+        }
+
+        $routeEnds = (array) config('permission_sync.route_ends', []);
+        $name = $route->getName() ?? '';
+
+        // 按路由 name 前缀匹配，取最长的一条，避免前缀互相覆盖
+        $matched = null;
+        $matchedLength = 0;
+        foreach ($routeEnds as $namePrefix => $endKey) {
+            if (Str::startsWith($name, $namePrefix) && strlen($namePrefix) > $matchedLength) {
+                $matched = $endKey;
+                $matchedLength = strlen($namePrefix);
+            }
+        }
+
+        return $matched ?: $this->defaultEnd;
     }
 
     /**
      * 模块行数据
      * @return array<int, array<string, mixed>>
      */
-    private function moduleRows(string $guard): array
+    private function moduleRows(string $guard, int $permissionType, string $end): array
     {
         $rows = [];
 
-        foreach ((array) config('permission_sync.menus', []) as $slug => $menu) {
+        foreach ($this->menusOf($end) as $slug => $menu) {
             // 只取顶级菜单作为模块（parent 为 null）
             if (array_key_exists('parent', $menu) && $menu['parent'] !== null) {
                 continue;
@@ -119,6 +211,7 @@ class SyncRoutePermissionsCommand extends Command
                 '_slug' => $slug,
                 'name' => 'module.' . $slug,
                 'guard_name' => $guard,
+                'permission_type' => $permissionType,
                 'label' => $menu['label'],
                 'path' => $menu['path'] ?? '',
                 'icon' => $menu['icon'] ?? '',
@@ -133,12 +226,22 @@ class SyncRoutePermissionsCommand extends Command
     }
 
     /**
+     * 取指定归属端的菜单配置
+     */
+    private function menusOf(string $end): array
+    {
+        $menus = (array) config('permission_sync.menus', []);
+
+        return (array) ($menus[$end] ?? []);
+    }
+
+    /**
      * 构建资源组
      * @return array<int, array{module_slug: string, resource: array<string, mixed>, children: array<int, array<string, mixed>>}>
      */
-    private function buildResourceGroups(Collection $routes, string $guard): array
+    private function buildResourceGroups(Collection $routes, string $guard, int $permissionType, string $end): array
     {
-        $menusConfig = (array) config('permission_sync.menus', []);
+        $menusConfig = $this->menusOf($end);
         $grouped = $routes->groupBy(fn(Route $route) => $this->parseRoute($route)['resource']);
         $groups = [];
         // 每个模块下的排序游标：同级依次 +5，且不超过 9999
@@ -194,6 +297,7 @@ class SyncRoutePermissionsCommand extends Command
             $resourceRow = [
                 'name' => $menuKey,
                 'guard_name' => $guard,
+                'permission_type' => $permissionType,
                 'label' => $cfg['label'] ?? Str::headline($menuKey),
                 'path' => $resourcePath . '/index',
                 'icon' => $cfg['icon'] ?? '',
@@ -214,6 +318,7 @@ class SyncRoutePermissionsCommand extends Command
                 $children[] = [
                     'name' => $permissionKey,
                     'guard_name' => $guard,
+                    'permission_type' => $permissionType,
                     'label' => $customLabels[$permissionKey] ?? $this->permissionLabel($parsed, $cfg['label'] ?? $resource),
                     'path' => '',
                     'icon' => '',
@@ -382,6 +487,11 @@ class SyncRoutePermissionsCommand extends Command
 
         // 排除 common 前缀下的公共路由（如上传、用户偏好等）
         if (Str::contains($uri, '/common/') || Str::startsWith($uri, 'common/')) {
+            return false;
+        }
+
+        // 排除登录/登出/刷新 token/个人信息等认证路由，不需要权限点
+        if (in_array($uri, self::EXCLUDED_URIS, true)) {
             return false;
         }
 

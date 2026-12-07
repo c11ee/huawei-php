@@ -5442,7 +5442,7 @@
                 ],
                 "summary": "审核店铺申请",
                 "operationId": "shop_apply.audit",
-                "description": "需要权限：shop_apply.audit。status 1=审核通过 2=审核驳回；audit_remark 必填。审核成功后服务端写入 auditor_id 与 audited_at，并返回更新后的申请数据。",
+                "description": "需要权限：shop_apply.audit。status 1=审核通过 2=审核驳回；audit_remark 驳回时必填，审核通过时可留空。审核成功后服务端写入 auditor_id 与 audited_at，并返回更新后的申请数据。",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/AdminAuthorization"
@@ -5456,8 +5456,7 @@
                                 "type": "object",
                                 "required": [
                                     "id",
-                                    "status",
-                                    "audit_remark"
+                                    "status"
                                 ],
                                 "properties": {
                                     "id": {
@@ -5477,7 +5476,7 @@
                                     "audit_remark": {
                                         "type": "string",
                                         "maxLength": 255,
-                                        "description": "审核备注，必填",
+                                        "description": "审核备注，status=2（驳回）时必填，status=1（通过）时可留空",
                                         "example": "资料齐全，审核通过"
                                     }
                                 }
@@ -8408,7 +8407,7 @@
                 ],
                 "summary": "我的店铺申请列表",
                 "operationId": "get.api.v1.shop.apply",
-                "description": "当前登录用户的店铺申请列表（分页），仅返回摘要字段，不含证件与地址明文。status：0=待审核 1=审核通过 2=审核驳回 3=已撤销。",
+                "description": "当前登录用户的店铺申请列表（分页），仅返回摘要字段，不含证件与地址明文。status：0=待审核 1=审核通过 2=审核驳回 3=已撤销。is_activated 标识该申请是否已开通店铺（存在店铺账号）。",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/AppAuthorization"
@@ -8458,6 +8457,7 @@
                                             "apply_no": "SH20260101ABC123",
                                             "user_id": 1,
                                             "status": 0,
+                                            "is_activated": false,
                                             "audit_remark": "",
                                             "audited_at": null,
                                             "created_at": "2026-12-05 10:00:00",
@@ -8829,6 +8829,109 @@
                 "responses": {
                     "200": {
                         "description": "撤销成功；没有可撤销的申请或无权限时 code=0，msg 为失败原因",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": []
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "前台/店铺申请"
+            }
+        },
+        "/api/v1/shop/apply/activate": {
+            "post": {
+                "tags": [
+                    "店铺申请"
+                ],
+                "summary": "开通店铺（设置店铺账号密码）",
+                "operationId": "post.api.v1.shop.apply.activate",
+                "description": "店铺申请审核通过（status=1）后，用户设置店铺登录账号与密码，服务端据此创建 shop_admin 与 shop，申请必须是当前用户的。申请未通过审核、该申请已开通店铺、该店铺账号已被使用等情况 HTTP 200 且 code=0，msg 为失败原因。开通成功后申请状态仍为 1（审核通过），列表接口通过 is_activated 标识是否已开通。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/AppAuthorization"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "apply_id",
+                                    "username",
+                                    "password",
+                                    "confirm_password"
+                                ],
+                                "properties": {
+                                    "apply_id": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "审核通过的店铺申请 ID",
+                                        "example": 12
+                                    },
+                                    "username": {
+                                        "type": "string",
+                                        "maxLength": 50,
+                                        "description": "店铺登录账号，全平台唯一",
+                                        "example": "zhangsan_shop"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "minLength": 6,
+                                        "maxLength": 20,
+                                        "description": "登录密码，8-20 位",
+                                        "example": "abc123456"
+                                    },
+                                    "confirm_password": {
+                                        "type": "string",
+                                        "minLength": 6,
+                                        "maxLength": 20,
+                                        "description": "确认密码，需与 password 一致",
+                                        "example": "abc123456"
+                                    }
+                                }
+                            },
+                            "example": {
+                                "apply_id": 12,
+                                "username": "zhangsan_shop",
+                                "password": "abc123456",
+                                "confirm_password": "abc123456"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "开通成功；校验失败时 code=0，msg 为失败原因",
                         "content": {
                             "application/json": {
                                 "schema": {
