@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\v1\System\RoleController;
 use App\Http\Controllers\Admin\v1\System\UserColumnPreferenceController;
 use App\Http\Controllers\Admin\v1\System\UserController;
 use App\Http\Controllers\Admin\v1\Product\ProductController;
+use App\Http\Controllers\Admin\v1\Shop\ShopAdminController;
 use App\Http\Controllers\Admin\v1\Shop\ShopApplyController;
 use Illuminate\Support\Facades\Route;
 
@@ -119,6 +120,12 @@ Route::prefix('admin')->group(function () {
                     Route::get('/', [ShopApplyController::class, 'index'])->name('shop_apply.index')->middleware('can:shop_apply.index');
                     Route::get('/{id}', [ShopApplyController::class, 'show'])->name('shop_apply.show')->middleware('can:shop_apply.show');
                     Route::put('/', [ShopApplyController::class, 'audit'])->name('shop_apply.audit')->middleware('can:shop_apply.audit');
+                });
+                // 店铺账号：管理后台维护，权限归属系统端（shop_admin 前缀留给商家端路由）
+                Route::prefix('admin')->group(function () {
+                    Route::get('/', [ShopAdminController::class, 'index'])->name('shop_account.index')->middleware('can:shop_account.index');
+                    Route::post('/', [ShopAdminController::class, 'store'])->name('shop_account.store')->middleware('can:shop_account.store');
+                    Route::put('/status', [ShopAdminController::class, 'updateStatus'])->name('shop_account.updateStatus')->middleware('can:shop_account.updateStatus');
                 });
             });
         });

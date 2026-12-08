@@ -14,7 +14,7 @@ class ShopApply extends BaseModel
     protected $table = 'shop_apply';
 
     protected $guarded = [];
-
+    
     /** 审核管理员 */
     public function auditor(): BelongsTo
     {

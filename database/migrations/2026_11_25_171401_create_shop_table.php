@@ -56,19 +56,21 @@ return new class extends Migration
             $table->comment('店铺账号表');
 
             $table->id();
-            $table->foreignId('apply_id')->unique()->constrained('shop_apply')->restrictOnDelete()->comment('店铺申请ID');
-            $table->unsignedTinyInteger('subject_type')->comment('主体类型 0:自然人 1:个体户 2:企业');
-            $table->string('subject_code', 255)->comment('主体唯一编号,同申请单');
-            $table->string('contact_phone', 20)->comment('商家联系电话 用于重置密码');
+            $table->foreignId('apply_id')->nullable()->unique()->constrained('shop_apply')->restrictOnDelete()->comment('店铺申请ID 子账号为NULL');
+            $table->unsignedTinyInteger('subject_type')->nullable()->comment('主体类型 0:自然人 1:个体户 2:企业 子账号为NULL');
+            $table->string('subject_code', 255)->nullable()->comment('主体唯一编号,同申请单 子账号为NULL');
+            $table->string('contact_phone', 20)->comment('联系电话 用于重置密码');
 
+            $table->foreignId('parent_id')->nullable()->constrained('shop_admin')->cascadeOnDelete()->comment('父级账号ID NULL:主账号 有值:子账号');
             $table->string('username', 64)->comment('用户名');
             $table->string('password', 255)->comment('密码');
             $table->unsignedTinyInteger('status')->default(1)->comment('账号状态 0:禁用 1:正常');
             $table->timestamp('last_login_at')->nullable()->comment('最后登录时间');
             $table->timestamps();
 
-            $table->unique(['subject_type', 'subject_code'], 'uk_shop_admin_subject_code')->comment('一个主体只能有一个店铺账号');
+            $table->unique(['subject_type', 'subject_code'], 'uk_shop_admin_subject_code')->comment('一个主体只能有一个主账号 子账号为NULL不参与唯一校验');
             $table->unique('username', 'uk_shop_admin_username')->comment('商家登录账号全平台唯一');
+            $table->index(['parent_id', 'status'], 'idx_shop_admin_parent_status');
         });
         // 店铺主表 (审核通过才新增)
         Schema::create('shop', function (Blueprint $table) {

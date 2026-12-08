@@ -68,6 +68,9 @@
         },
         {
             "name": "店铺申请"
+        },
+        {
+            "name": "店铺账号"
         }
     ],
     "paths": {
@@ -5434,7 +5437,7 @@
                         }
                     }
                 },
-                "x-apifox-folder": "后台/店铺管理"
+                "x-apifox-folder": "后台/店铺管理/店铺申请"
             },
             "put": {
                 "tags": [
@@ -5545,7 +5548,7 @@
                         }
                     }
                 },
-                "x-apifox-folder": "后台/店铺管理"
+                "x-apifox-folder": "后台/店铺管理/店铺申请"
             }
         },
         "/admin/v1/shop/apply/{id}": {
@@ -5670,7 +5673,368 @@
                         }
                     }
                 },
-                "x-apifox-folder": "后台/店铺管理"
+                "x-apifox-folder": "后台/店铺管理/店铺申请"
+            }
+        },
+        "/admin/v1/shop/admin": {
+            "get": {
+                "tags": [
+                    "店铺账号"
+                ],
+                "summary": "店铺账号列表",
+                "operationId": "shop_account.index",
+                "description": "需要权限：shop_account.index。只对主账号（parent_id 为 null）分页，子账号嵌套在主账号的 children 中，total 仅统计主账号。status：0=禁用 1=正常，不传表示全部；keyword 匹配主账号/子账号的登录账号、联系电话，以及店铺名称（子账号命中时返回其所属主账号）。",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "账号状态，不传表示查询全部",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "example": 1
+                    },
+                    {
+                        "name": "keyword",
+                        "in": "query",
+                        "required": false,
+                        "description": "关键词：登录账号 / 联系电话 / 店铺名称（支持子账号）",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "13800138000"
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "页码，默认 1",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        },
+                        "example": 1
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "每页条数，默认 10",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 10
+                        },
+                        "example": 10
+                    },
+                    {
+                        "$ref": "#/components/parameters/AdminAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功；data 为主账号数组，子账号在 children 中",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": [
+                                        {
+                                            "id": 12,
+                                            "apply_id": 8,
+                                            "subject_type": 2,
+                                            "contact_phone": "13800138000",
+                                            "parent_id": null,
+                                            "username": "zhangsan",
+                                            "status": 1,
+                                            "last_login_at": "2026-12-06 09:30:00",
+                                            "created_at": "2026-12-05 10:00:00",
+                                            "updated_at": "2026-12-06 09:30:00",
+                                            "created_at_ts": 1796109600,
+                                            "updated_at_ts": 1796194200,
+                                            "shop": {
+                                                "id": 3,
+                                                "shop_admin_id": 12,
+                                                "subject_type": 2,
+                                                "shop_name": "张三数码优选",
+                                                "shop_intro": "主营手机数码",
+                                                "shop_logo": "uploads/shop/logo/12.png",
+                                                "status": 1,
+                                                "created_at": "2026-12-05 10:00:00",
+                                                "updated_at": "2026-12-05 10:00:00"
+                                            },
+                                            "children": [
+                                                {
+                                                    "id": 15,
+                                                    "apply_id": null,
+                                                    "subject_type": null,
+                                                    "contact_phone": "13900139000",
+                                                    "parent_id": 12,
+                                                    "username": "zhangsan_sub",
+                                                    "status": 1,
+                                                    "last_login_at": null,
+                                                    "created_at": "2026-12-06 10:00:00",
+                                                    "updated_at": "2026-12-06 10:00:00",
+                                                    "created_at_ts": 1796282400,
+                                                    "updated_at_ts": 1796282400,
+                                                    "children": []
+                                                }
+                                            ]
+                                        }
+                                    ],
+                                    "page": 1,
+                                    "total": 1
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop_account.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "后台/店铺管理/店铺账号"
+            },
+            "post": {
+                "tags": [
+                    "店铺账号"
+                ],
+                "summary": "添加子账号",
+                "operationId": "shop_account.store",
+                "description": "需要权限：shop_account.store。parent_id 必须为主账号 ID；username 全平台唯一；password 长度 8-20 位，服务端自动 hashed；contact_phone 全平台唯一。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/AdminAuthorization"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "parent_id",
+                                    "username",
+                                    "password",
+                                    "contact_phone"
+                                ],
+                                "properties": {
+                                    "parent_id": {
+                                        "type": "integer",
+                                        "description": "所属主账号 ID",
+                                        "example": 12
+                                    },
+                                    "username": {
+                                        "type": "string",
+                                        "maxLength": 64,
+                                        "description": "登录账号，全平台唯一",
+                                        "example": "zhangsan_sub"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "minLength": 8,
+                                        "maxLength": 20,
+                                        "description": "登录密码",
+                                        "example": "12345678"
+                                    },
+                                    "contact_phone": {
+                                        "type": "string",
+                                        "maxLength": 20,
+                                        "description": "联系电话，全平台唯一",
+                                        "example": "13900139000"
+                                    }
+                                }
+                            },
+                            "example": {
+                                "parent_id": 12,
+                                "username": "zhangsan_sub",
+                                "password": "12345678",
+                                "contact_phone": "13900139000"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "添加成功，返回新建的子账号",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": {
+                                        "parent_id": 12,
+                                        "username": "zhangsan_sub",
+                                        "contact_phone": "13900139000",
+                                        "id": 15,
+                                        "created_at": "2026-12-08 10:00:00",
+                                        "updated_at": "2026-12-08 10:00:00",
+                                        "created_at_ts": 1796455200,
+                                        "updated_at_ts": 1796455200
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop_account.store）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败（如账号/手机号已存在、主账号不存在）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "后台/店铺管理/店铺账号"
+            }
+        },
+        "/admin/v1/shop/admin/status": {
+            "put": {
+                "tags": [
+                    "店铺账号"
+                ],
+                "summary": "启用/禁用店铺账号",
+                "operationId": "shop_account.updateStatus",
+                "description": "需要权限：shop_account.updateStatus。支持批量操作：ids 为逗号分隔的账号 ID，status 0=禁用 1=正常。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/AdminAuthorization"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "ids",
+                                    "status"
+                                ],
+                                "properties": {
+                                    "ids": {
+                                        "type": "string",
+                                        "description": "账号 ID，多个用逗号分隔",
+                                        "example": "12,15"
+                                    },
+                                    "status": {
+                                        "type": "integer",
+                                        "enum": [
+                                            0,
+                                            1
+                                        ],
+                                        "description": "账号状态 0=禁用 1=正常",
+                                        "example": 0
+                                    }
+                                }
+                            },
+                            "example": {
+                                "ids": "12,15",
+                                "status": 0
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "更新成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "更新成功",
+                                    "data": []
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop_account.updateStatus）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "后台/店铺管理/店铺账号"
             }
         },
         "/admin/v1/common/user-column-preference/{key}": {

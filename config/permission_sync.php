@@ -34,7 +34,8 @@ return [
     | key 为路由 name 前缀，值为归属端标识（对应上面的 ends）。
     | 未在此列出的路由默认归属 system。
     | 注意：管理后台的「店铺申请审核」路由名以 shop_apply 开头，属于 system；
-    | 商家端路由统一以 shop_admin 开头，避免与它混淆。
+    | 管理后台的「店铺账号」路由名以 shop_account 开头，同样属于 system；
+    | 商家端路由统一以 shop_admin 开头，避免与它们混淆。
     */
     'route_ends' => [
         'shop_admin' => 'shop',
@@ -63,6 +64,14 @@ return [
                 'sort' => 95,
                 // 前端路径，避免与模块 path 重复拼接
                 'prefix' => 'shop/apply',
+                'parent' => 'shop',
+            ],
+            'shop_account' => [
+                'label' => '店铺账号',
+                'icon' => 'ri:user-shared-line',
+                'sort' => 100,
+                // 路由 URI 为 shop/admin，前端页面为 /shop/admin/index
+                'prefix' => 'shop/admin',
                 'parent' => 'shop',
             ],
 
@@ -158,6 +167,9 @@ return [
     */
     'labels' => [
         'shop_apply.audit'  => '店铺审核',
+        'shop_account.index' => '店铺账号列表',
+        'shop_account.store' => '添加店铺账号',
+        'shop_account.updateStatus' => '启停店铺账号',
         'folder.tree'   => '文件树',
         'folder.store'  => '文件添加',
         'folder.destroy'  => '文件删除',

@@ -2,13 +2,14 @@
 
 namespace App\Models\Shop;
 
+use App\Models\BaseModel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
-class ShopAdmin extends Model
+class ShopAdmin extends BaseModel
 {
     use HasApiTokens, HasRoles;
 
@@ -21,7 +22,6 @@ class ShopAdmin extends Model
     protected $hidden = [
         'password',
         'subject_code',
-        'last_login_at',
     ];
 
     protected function casts(): array

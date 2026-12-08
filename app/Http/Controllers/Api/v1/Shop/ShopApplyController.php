@@ -189,6 +189,10 @@ class ShopApplyController extends Controller
                 if (ShopAdmin::where('username', $validated['username'])->exists()) {
                     return '该店铺账号已被使用';
                 }
+                // 手机号唯一
+                if (ShopAdmin::where('contact_phone', $shopApply->contact_phone)->exists()) {
+                    return '该手机号已被使用';
+                }
 
                 $shopAdmin = ShopAdmin::create([
                     'apply_id'      => $shopApply->id,
@@ -249,7 +253,7 @@ class ShopApplyController extends Controller
             'district_id'      => 'required|integer|min:1',
             'township_id'      => 'required|integer|min:0',
             'address'          => 'required|string|max:255',
-            'contact_phone'    => ['required', 'size:11', 'regex:/^1[3-9]\d{9}$/'],
+            'contact_phone'    => ['required', 'size:11', 'regex:/^1[3-9]\d{9}$/', 'unique:shop_admin,contact_phone'],
         ], []);
 
         return $data;
