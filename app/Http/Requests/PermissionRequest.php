@@ -24,6 +24,9 @@ class PermissionRequest extends FormRequest
      */
     public function rules(): array
     {
+        // 唯一性按表单选择的归属端校验，未传时回退到当前登录端
+        $guardName = $this->guardNameByPermissionType($this->permissionType());
+
         return [
             'key' =>  [
                 'required',
@@ -31,7 +34,7 @@ class PermissionRequest extends FormRequest
                 'max:255',
                 // 校验是否有重复：同一归属端（guard_name）内唯一，两端可使用相同标识
                 Rule::unique('permissions', 'name')
-                    ->where('guard_name', $this->guardName())
+                    ->where('guard_name', $guardName)
                     // 校验唯一时, 忽略某一行
                     ->ignore(
                         $this->isMethod('POST') ? null : $this->route('id')
@@ -44,17 +47,43 @@ class PermissionRequest extends FormRequest
             'sort' => 'required|integer|min:0',
             'remark' => 'nullable|string|max:255',
             'parent_id' => 'nullable|integer|min:0',
+            'permission_type' => 'required|integer|in:0,1',
         ];
+    }
+
+    /**
+     * 表单选择的归属端，未传时回退到当前登录端
+     */
+    private function permissionType(): int
+    {
+        if ($this->filled('permission_type')) {
+            return (int) $this->input('permission_type');
+        }
+
+        $user = $this->user();
+        $guardName = $user ? Guard::getDefaultName($user) : 'sanctum';
+
+        foreach ((array) config('permission_sync.ends', []) as $end) {
+            if (($end['guard_name'] ?? null) === $guardName) {
+                return (int) $end['permission_type'];
+            }
+        }
+
+        return 0;
     }
 
     /**
      * 归属端对应的 Spatie guard_name
      */
-    private function guardName(): string
+    private function guardNameByPermissionType(int $permissionType): string
     {
-        $user = $this->user();
+        foreach ((array) config('permission_sync.ends', []) as $end) {
+            if ((int) ($end['permission_type'] ?? -1) === $permissionType) {
+                return (string) $end['guard_name'];
+            }
+        }
 
-        return $user ? Guard::getDefaultName($user) : 'sanctum';
+        return 'sanctum';
     }
 
     public function messages(): array
@@ -74,6 +103,9 @@ class PermissionRequest extends FormRequest
             'remark.string' => '备注必须为字符串',
             'parent_id.integer' => '父级ID必须为整数',
             'parent_id.min' => '父级ID不能小于0',
+            'permission_type.required' => '请选择归属端',
+            'permission_type.integer' => '归属端必须为整数',
+            'permission_type.in' => '归属端必须为0或1',
         ];
     }
 }

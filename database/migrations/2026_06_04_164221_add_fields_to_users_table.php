@@ -26,6 +26,8 @@ return new class extends Migration
             $table->dropColumn('email');
             // 删除 email_verified_at 字段
             $table->dropColumn('email_verified_at');
+            // 添加字段最后登录时间
+            $table->timestamp('last_login_at')->nullable()->after('created_at');
         });
     }
 
@@ -49,6 +51,8 @@ return new class extends Migration
             $table->string('email')->after('name');
             // 添加字段 email_verified_at
             $table->timestamp('email_verified_at')->nullable()->after('email');
+            // 删除字段最后登录时间
+            $table->dropColumn('last_login_at');
         });
     }
 };

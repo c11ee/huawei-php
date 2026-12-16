@@ -39,6 +39,10 @@ class AuthController extends Controller
             return ApiResponse::error('用户已被禁用');
         }
 
+        // 更新最后登录时间
+        $user->last_login_at = now();
+        $user->save();
+
         return ApiResponse::success($this->issueTokens($user), '登录成功');
     }
 

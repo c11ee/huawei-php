@@ -39,7 +39,8 @@ class ShopAuthController extends Controller
             return ApiResponse::error('店铺已封禁');
         }
 
-        $admin->forceFill(['last_login_at' => now()])->save();
+        $admin->last_login_at = now();
+        $admin->save();
 
         return ApiResponse::success(array_merge(
             $this->issueTokens($admin),
@@ -82,6 +83,10 @@ class ShopAuthController extends Controller
     {
         $admin = $request->user();
 
+        $admin->load([
+            'shop'
+        ]);
+
         return ApiResponse::success([
             'id' => $admin->id,
             'user_type' => 'shop',
@@ -89,8 +94,7 @@ class ShopAuthController extends Controller
             'shop_id' => $admin->shop?->id,
             'shop_name' => $admin->shop?->shop_name,
             'status' => $admin->status,
-            'role_names' => $admin->roles->pluck('name')->implode(','),
-            'last_login_at' => $admin->last_login_at?->format('Y-m-d H:i:s'),
+            // 'role_names' => $admin->roles->pluck('name')->implode(','),
         ]);
     }
 

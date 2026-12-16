@@ -2,34 +2,23 @@
 
 namespace App\Models\Shop;
 
-use App\Models\BaseModel;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 
-class ShopAdmin extends BaseModel
+class ShopAdmin extends Authenticatable
 {
     use HasApiTokens, HasRoles;
 
     protected $table = 'shop_admin';
     protected $guarded = [];
 
-    // 商家端归属，权限 guard_name 与之对应
-    protected $guard_name = 'shop';
-
     protected $hidden = [
         'password',
         'subject_code',
     ];
-
-    protected function casts(): array
-    {
-        return [
-            'password' => 'hashed',
-        ];
-    }
 
     public function shop(): HasOne
     {

@@ -14,6 +14,7 @@ use App\Http\Controllers\TestController;
 use Illuminate\Support\Facades\Route;
 
 require __DIR__ . '/admin.php';
+require __DIR__ . '/shop.php';
 
 Route::prefix('api')->group(function () {
     Route::prefix('v1')->group(function () {
