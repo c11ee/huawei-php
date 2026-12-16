@@ -8,21 +8,20 @@ return [
     |--------------------------------------------------------------------------
     | 归属端定义
     |--------------------------------------------------------------------------
-    | key 为归属端标识，与 permissions.permission_type 对应：
-    |   system → permission_type=0，guard_name=sanctum，管理后台（users 表）
-    |   shop   → permission_type=1，guard_name=shop，商家后台（shop_admin 表）
-    | permission_type 与 guard_name 必须成对使用，否则 can: 中间件无法区分两端，
-    | 管理员与商家会互相看到对方的权限。
+    | key 为归属端标识，与 permissions.guard_name 对应：
+    |   system → guard_name=sanctum，管理后台（users 表）
+    |   shop   → guard_name=shop，商家后台（shop_admin 表）
+    | guard_name 是唯一区分依据，权限归属端不再额外存数字字段。
     */
     'ends' => [
         'system' => [
             'label' => '系统权限',
-            'permission_type' => 0,
+            'icon' => 'ri:shield-check-line',
             'guard_name' => 'sanctum',
         ],
         'shop' => [
             'label' => '店铺权限',
-            'permission_type'  => 1,
+            'icon' => 'ri:shield-user-line',
             'guard_name' => 'shop',
         ],
     ],
@@ -35,10 +34,10 @@ return [
     | 未在此列出的路由默认归属 system。
     | 注意：管理后台的「店铺申请审核」路由名以 shop_apply 开头，属于 system；
     | 管理后台的「店铺账号」路由名以 shop_account 开头，同样属于 system；
-    | 商家端路由统一以 shop_admin 开头，避免与它们混淆。
+    | 商家端路由统一以 shop. 开头（如 shop.user.index），与上面两者区分开。
     */
     'route_ends' => [
-        'shop_admin' => 'shop',
+        'shop.' => 'shop',
     ],
 
     /*
@@ -148,12 +147,37 @@ return [
 
         // 商家端菜单
         'shop' => [
-            'shop_admin' => [
+            'shop' => [
                 'label' => '店铺管理',
                 'path' => '/shop',
                 'icon' => 'ri:store-2-line',
                 'sort' => 10,
                 'parent' => null,
+            ],
+            // 商家端路由名形如 shop.permissions.index，资源名为 shop.permissions
+            'shop.permissions' => [
+                'label' => '权限管理',
+                'icon' => 'ep:menu',
+                'sort' => 15,
+                // 前端页面：src/views/shop/permissions/index.vue
+                'prefix' => 'shop/permissions',
+                'parent' => 'shop',
+            ],
+            'shop.role' => [
+                'label' => '角色管理',
+                'icon' => 'ri:admin-fill',
+                'sort' => 20,
+                // 前端页面：src/views/shop/role/index.vue
+                'prefix' => 'shop/role',
+                'parent' => 'shop',
+            ],
+            'shop.user' => [
+                'label' => '员工管理',
+                'icon' => 'ri:team-line',
+                'sort' => 25,
+                // 前端页面：src/views/shop/user/index.vue
+                'prefix' => 'shop/user',
+                'parent' => 'shop',
             ],
         ],
     ],

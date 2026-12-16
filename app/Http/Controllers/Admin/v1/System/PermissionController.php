@@ -16,19 +16,18 @@ class PermissionController extends Controller
 {
     use  TreeTrait, ModelDeleteTrait;
 
+    /** 系统端 guard_name，系统端管理员可查看并维护全部权限 */
+    private const SYSTEM_GUARD = 'sanctum';
+
     /**
      * 权限列表
-     *
-     * 系统端管理员可查看全部权限（系统端 + 店铺端），店铺端仅查看店铺权限
      */
     public function index(Request $request)
     {
-        $permissionType = $this->currentPermissionType($request);
-
-        // 系统端可查看全部权限（含手动维护的店铺权限）；店铺端仅查看本端
         $query = Permission::query();
-        if ($permissionType !== 0) {
-            $query->where('permission_type', $permissionType);
+        $guardName =  $request->input('guard_name');
+        if ($guardName) {
+            $query->where('guard_name', $guardName);
         }
         $permissions = $query->get();
 
@@ -69,10 +68,6 @@ class PermissionController extends Controller
      */
     public function destroy(Request $request)
     {
-        // 店铺端不支持手动删除权限，统一由系统端管理员维护
-        if ($this->currentPermissionType($request) !== 0) {
-            return ApiResponse::error('店铺端不支持手动删除权限');
-        }
 
         $validated = $request->validate([
             'ids' => ['required', 'integer'],
@@ -90,35 +85,13 @@ class PermissionController extends Controller
     }
 
     /**
-     * 当前登录用户所属的归属端：0=系统权限 1=店铺权限
-     */
-    private function currentPermissionType(Request $request): int
-    {
-        return $this->permissionTypeByGuard($this->currentGuardName($request));
-    }
-
-    /**
      * 当前登录用户对应的 Spatie guard_name
      */
     private function currentGuardName(Request $request): string
     {
         $user = $request->user();
 
-        return $user ? Guard::getDefaultName($user) : 'sanctum';
-    }
-
-    /**
-     * guard_name → 归属端 permission_type
-     */
-    private function permissionTypeByGuard(string $guardName): int
-    {
-        foreach ((array) config('permission_sync.ends', []) as $end) {
-            if (($end['guard_name'] ?? null) === $guardName) {
-                return (int) $end['permission_type'];
-            }
-        }
-
-        return 0;
+        return $user ? Guard::getDefaultName($user) : self::SYSTEM_GUARD;
     }
 
     /**
@@ -126,34 +99,17 @@ class PermissionController extends Controller
      */
     private function toModelData(array $validated, Request $request): array
     {
-        // 归属端优先取表单选择，未传时回退到当前登录端
-        $permissionType = (int) ($validated['permission_type'] ?? $this->currentPermissionType($request));
-
         return [
             'name' => $validated['key'],
             'label' => $validated['name'],
             'path' => $validated['path'] ?? '',
             'icon' => $validated['icon'] ?? '',
             'type' => $validated['type'],
-            'permission_type' => $permissionType,
-            'guard_name' => $this->guardNameByPermissionType($permissionType),
+            // 归属端只由 guard_name 区分，未传时回退到当前登录端
+            'guard_name' => $validated['guard_name'] ?? $this->currentGuardName($request),
             'sort' => $validated['sort'],
             'remark' => $validated['remark'] ?? '',
             'parent_id' => $validated['parent_id'] ?? 0,
         ];
-    }
-
-    /**
-     * 归属端 → Spatie guard_name
-     */
-    private function guardNameByPermissionType(int $permissionType): string
-    {
-        foreach ((array) config('permission_sync.ends', []) as $end) {
-            if ((int) ($end['permission_type'] ?? -1) === $permissionType) {
-                return (string) $end['guard_name'];
-            }
-        }
-
-        return 'sanctum';
     }
 }

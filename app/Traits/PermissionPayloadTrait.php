@@ -58,8 +58,31 @@ trait PermissionPayloadTrait
         }
 
         return [
-            'menu_permissions'   => $this->buildTree($menuPermissions),
+            'menu_permissions'   => $this->stripRootMenus($this->buildTree($menuPermissions)),
             'button_permissions' => $buttonPermissions,
         ];
+    }
+
+    /**
+     * 去掉归属端根目录（root.system / root.shop）这一层，
+     * 根目录只用于权限树分组，前端菜单直接从模块开始
+     */
+    protected function stripRootMenus(array $menus): array
+    {
+        $result = [];
+
+        foreach ($menus as $menu) {
+            if (str_starts_with((string) ($menu['key'] ?? ''), 'root.')) {
+                foreach ($menu['children'] ?? [] as $child) {
+                    $result[] = $child;
+                }
+
+                continue;
+            }
+
+            $result[] = $menu;
+        }
+
+        return $result;
     }
 }

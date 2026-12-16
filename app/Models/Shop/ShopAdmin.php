@@ -20,6 +20,11 @@ class ShopAdmin extends Authenticatable
         'subject_code',
     ];
 
+    protected $casts = [
+        'created_at' => 'datetime:Y-m-d H:i:s',
+        'updated_at' => 'datetime:Y-m-d H:i:s',
+    ];
+
     public function shop(): HasOne
     {
         // shop 表通过 shop_admin_id 反向关联，shop_admin 表没有 shop_id 字段

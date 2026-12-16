@@ -24,8 +24,8 @@ class PermissionRequest extends FormRequest
      */
     public function rules(): array
     {
-        // 唯一性按表单选择的归属端校验，未传时回退到当前登录端
-        $guardName = $this->guardNameByPermissionType($this->permissionType());
+        // 唯一性按归属端（guard_name）校验，未传时回退到当前登录端
+        $guardName = $this->guardName();
 
         return [
             'key' =>  [
@@ -47,43 +47,26 @@ class PermissionRequest extends FormRequest
             'sort' => 'required|integer|min:0',
             'remark' => 'nullable|string|max:255',
             'parent_id' => 'nullable|integer|min:0',
-            'permission_type' => 'required|integer|in:0,1',
+            'guard_name' => [
+                'nullable',
+                'string',
+                Rule::in(array_column((array) config('permission_sync.ends', []), 'guard_name')),
+            ],
         ];
     }
 
     /**
-     * 表单选择的归属端，未传时回退到当前登录端
+     * 归属端 guard_name：表单选择优先，未传时回退到当前登录端
      */
-    private function permissionType(): int
+    private function guardName(): string
     {
-        if ($this->filled('permission_type')) {
-            return (int) $this->input('permission_type');
+        if ($this->filled('guard_name')) {
+            return (string) $this->input('guard_name');
         }
 
         $user = $this->user();
-        $guardName = $user ? Guard::getDefaultName($user) : 'sanctum';
 
-        foreach ((array) config('permission_sync.ends', []) as $end) {
-            if (($end['guard_name'] ?? null) === $guardName) {
-                return (int) $end['permission_type'];
-            }
-        }
-
-        return 0;
-    }
-
-    /**
-     * 归属端对应的 Spatie guard_name
-     */
-    private function guardNameByPermissionType(int $permissionType): string
-    {
-        foreach ((array) config('permission_sync.ends', []) as $end) {
-            if ((int) ($end['permission_type'] ?? -1) === $permissionType) {
-                return (string) $end['guard_name'];
-            }
-        }
-
-        return 'sanctum';
+        return $user ? Guard::getDefaultName($user) : 'sanctum';
     }
 
     public function messages(): array
@@ -103,9 +86,8 @@ class PermissionRequest extends FormRequest
             'remark.string' => '备注必须为字符串',
             'parent_id.integer' => '父级ID必须为整数',
             'parent_id.min' => '父级ID不能小于0',
-            'permission_type.required' => '请选择归属端',
-            'permission_type.integer' => '归属端必须为整数',
-            'permission_type.in' => '归属端必须为0或1',
+            'guard_name.string' => '归属端必须为字符串',
+            'guard_name.in' => '归属端不合法',
         ];
     }
 }

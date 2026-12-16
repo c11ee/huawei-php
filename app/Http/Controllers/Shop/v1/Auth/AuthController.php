@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Admin\v1\Auth;
+namespace App\Http\Controllers\Shop\v1\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
@@ -10,7 +10,7 @@ use App\Traits\TokenTrait;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
-class ShopAuthController extends Controller
+class AuthController extends Controller
 {
     use TokenTrait, PermissionPayloadTrait;
 

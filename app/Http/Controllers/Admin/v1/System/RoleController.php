@@ -6,23 +6,21 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\RoleRequest;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
-use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 class RoleController extends Controller
 {
+    /** 系统端角色统一使用 sanctum guard（店铺角色单独维护，不在本表） */
+    private const GUARD = 'sanctum';
 
     /**
      * Display a listing of the resource.
      */
     public function index(Request $request)
     {
-        // 角色按归属端隔离：管理员看到系统角色，商家看到店铺角色
-        $guardName = $this->currentGuardName($request);
-
         // 预加载 permissions 关联关系
-        $query = Role::query()->with('permissions')->where('guard_name', $guardName);
+        $query = Role::query()->with('permissions');
 
         // 搜索
         if ($request->keyword) {
@@ -62,18 +60,16 @@ class RoleController extends Controller
      */
     public function store(RoleRequest $request)
     {
-        $guardName = $this->currentGuardName($request);
-
         // 创建角色
         $role = Role::create([
             'name' => $request->name,
             'status' => $request->status,
-            'description' => $request->description,
-            'guard_name' => $guardName,
+            'description' => $request->description ?? "",
+            'guard_name' => self::GUARD,
         ]);
 
         // 分配权限
-        $this->syncPermissions($role, $request->permission_ids ?? [], $guardName);
+        $this->syncPermissions($role, $request->permission_ids ?? []);
 
         return ApiResponse::success([], '添加成功');
     }
@@ -88,21 +84,19 @@ class RoleController extends Controller
             return ApiResponse::error('角色名称不能为「超级管理员」');
         }
 
-        $guardName = $this->currentGuardName($request);
-
         // 更新角色
-        $role = Role::where('guard_name', $guardName)->find($id);
+        $role = Role::find($id);
         if (!$role) {
             return ApiResponse::error("数据不存在");
         }
         $role->update([
             'name' => $request->name,
             'status' => $request->status,
-            'description' => $request->description,
+            'description' => $request->description ?? "",
         ]);
 
         // 分配权限
-        $this->syncPermissions($role, $request->permission_ids ?? [], $guardName);
+        $this->syncPermissions($role, $request->permission_ids ?? []);
 
         return ApiResponse::success([], '更新成功');
     }
@@ -116,15 +110,12 @@ class RoleController extends Controller
             'ids' => ['required', 'string'],
         ]);
 
-        $guardName = $this->currentGuardName($request);
-
         $ids = $this->parseIds($validated['ids']);
         if ($ids === []) {
             return ApiResponse::error('参数错误');
         }
 
-        // 只允许删除当前归属端的角色
-        Role::where('guard_name', $guardName)->whereIn('id', $ids)->each(fn(Role $role) => $role->delete());
+        Role::whereIn('id', $ids)->each(fn(Role $role) => $role->delete());
 
         return ApiResponse::success([], '删除成功');
     }
@@ -134,10 +125,8 @@ class RoleController extends Controller
      */
     public function updateStatus(Request $request, string $id)
     {
-        $guardName = $this->currentGuardName($request);
-
         // 更新角色状态
-        $role = Role::where('guard_name', $guardName)->find($id);
+        $role = Role::find($id);
         if (!$role) {
             return ApiResponse::error("数据不存在");
         }
@@ -149,21 +138,11 @@ class RoleController extends Controller
     }
 
     /**
-     * 当前登录用户所属归属端的 guard_name
-     */
-    private function currentGuardName(Request $request): string
-    {
-        $user = $request->user();
-
-        return $user ? Guard::getDefaultName($user) : 'sanctum';
-    }
-
-    /**
-     * 同步角色权限，只接受与角色同归属端的权限
+     * 同步角色权限
      *
      * @param  array<int, mixed>  $permissionIds
      */
-    private function syncPermissions(Role $role, array $permissionIds, string $guardName): void
+    private function syncPermissions(Role $role, array $permissionIds): void
     {
         if ($permissionIds === []) {
             $role->syncPermissions([]);
@@ -171,10 +150,6 @@ class RoleController extends Controller
             return;
         }
 
-        $permissions = Permission::where('guard_name', $guardName)
-            ->whereIn('id', $permissionIds)
-            ->get();
-
-        $role->syncPermissions($permissions);
+        $role->syncPermissions(Permission::whereIn('id', $permissionIds)->get());
     }
 }

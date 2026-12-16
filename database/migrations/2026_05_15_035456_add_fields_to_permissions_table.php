@@ -20,7 +20,6 @@ return new class extends Migration
             $table->integer('sort')->default(0)->comment('排序');
             $table->tinyInteger('is_auth')->default(1)->comment('是否需要权限控制');
             $table->string('remark')->default('')->comment('备注');
-            $table->tinyInteger('permission_type')->default(0)->comment('归属端 0:系统权限 1:店铺权限');
         });
     }
 
