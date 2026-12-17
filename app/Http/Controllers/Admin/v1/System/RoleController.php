@@ -19,10 +19,17 @@ class RoleController extends Controller
         // 预加载 permissions 关联关系
         $query = Role::query()->with('permissions');
 
-        // 搜索
+        // 搜索（分组，避免 orWhere 破坏后续店铺过滤条件）
         if ($request->keyword) {
-            $query->where('name', 'like', '%' . $request->keyword . '%')
-                ->orWhere('description', 'like', '%' . $request->keyword . '%');
+            $query->where(function ($q) use ($request) {
+                $q->where('name', 'like', '%' . $request->keyword . '%')
+                    ->orWhere('description', 'like', '%' . $request->keyword . '%');
+            });
+        }
+        if ($request->shop_id) {
+            $query->where('guard_name', 'shop')->where('shop_id', $request->shop_id);
+        }else{
+            $query->where('guard_name', 'sanctum');
         }
 
         $list = $query->paginate(
@@ -63,6 +70,7 @@ class RoleController extends Controller
             'status' => $request->status,
             'description' => $request->description ?? "",
             'guard_name' => $request->guard_name,
+            'shop_id' => $request->shop_id,
         ]);
 
         // 分配权限
@@ -91,6 +99,7 @@ class RoleController extends Controller
             'status' => $request->status,
             'description' => $request->description ?? "",
             'guard_name' => $request->guard_name,
+            'shop_id' => $request->shop_id,
         ]);
 
         // 分配权限

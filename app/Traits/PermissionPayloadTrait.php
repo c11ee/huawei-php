@@ -3,6 +3,8 @@
 namespace App\Traits;
 
 use App\Http\Resources\PermissionResource;
+use App\Models\Shop\ShopAdmin;
+use App\Models\System\User;
 use App\Traits\TreeTrait;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -29,10 +31,17 @@ trait PermissionPayloadTrait
         ];
     }
 
-    protected function resolvePermissions(Model $user): Collection
+    protected function resolvePermissions(ShopAdmin|User $user): Collection
     {
         if (! method_exists($user, 'hasAnyRole') || ! method_exists($user, 'getAllPermissions')) {
             return collect();
+        }
+
+        // 店铺主账号（已开通店铺且无上级账号）直接返回店铺端全部权限
+        if ($user instanceof ShopAdmin && $user->apply_id && $user->parent_id === null) {
+            return Permission::query()
+                ->where('guard_name', 'shop')
+                ->get();
         }
 
         if ($user->hasAnyRole($this->superRoles)) {

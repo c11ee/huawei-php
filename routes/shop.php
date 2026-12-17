@@ -2,7 +2,7 @@
 
 use App\Http\Controllers\Shop\v1\Auth\AuthController;
 use App\Http\Controllers\Shop\v1\System\PermissionController;
-use App\Http\Controllers\Shop\v1\System\RoleController;
+use App\Http\Controllers\Admin\v1\System\RoleController;
 use App\Http\Controllers\Shop\v1\System\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -44,6 +44,8 @@ Route::prefix('shop')->group(function () {
                 Route::post('/', [UserController::class, 'store'])->name('shop.user.store')->middleware('can:shop.user.store');
                 Route::put('/status', [UserController::class, 'updateStatus'])->name('shop.user.updateStatus')->middleware('can:shop.user.updateStatus');
             });
+
+            // 商品管理
         });
     });
 });

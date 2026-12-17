@@ -71,6 +71,18 @@
         },
         {
             "name": "店铺账号"
+        },
+        {
+            "name": "商家认证管理"
+        },
+        {
+            "name": "商家权限管理"
+        },
+        {
+            "name": "商家角色管理"
+        },
+        {
+            "name": "商家员工管理"
         }
     ],
     "paths": {
@@ -9332,6 +9344,1037 @@
                 },
                 "x-apifox-folder": "前台/店铺申请"
             }
+        },
+        "/shop/v1/login": {
+            "post": {
+                "tags": [
+                    "商家认证管理"
+                ],
+                "summary": "登录",
+                "operationId": "post.shop.v1.login",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ShopLoginResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": {
+                                        "access_token": "3|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                                        "refresh_token": "4|yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                                        "expires_at": 1766000000,
+                                        "refresh_expires_at": 1766518400,
+                                        "user_type": "shop"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "username": {
+                                        "type": "string",
+                                        "description": "请输入用户名",
+                                        "example": "shopadmin"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "description": "请输入密码",
+                                        "example": "123456"
+                                    }
+                                },
+                                "required": [
+                                    "username",
+                                    "password"
+                                ],
+                                "example": {
+                                    "username": "shopadmin",
+                                    "password": "123456"
+                                }
+                            },
+                            "example": {
+                                "username": "shopadmin",
+                                "password": "123456"
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/认证管理",
+                "description": "商家账号登录，成功后返回 access_token 和 refresh_token。Apifox 需在登录接口「后置操作」中提取全局变量：$.data.access_token 提取为 shop_access_token、$.data.refresh_token 提取为 shop_refresh_token，其他商家端接口通过 Authorization: Bearer {{shop_access_token}} 自动携带；调用刷新接口时使用 Authorization: Bearer {{shop_refresh_token}}。账号被禁用返回「账号已禁用」，店铺被封禁返回「店铺已封禁」。"
+            }
+        },
+        "/shop/v1/refresh-token": {
+            "post": {
+                "tags": [
+                    "商家认证管理"
+                ],
+                "summary": "刷新 Token",
+                "operationId": "post.shop.v1.refresh.token",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopRefreshAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": {
+                                        "access_token": "5|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                                        "refresh_token": "6|yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                                        "expires_at": 1766000000,
+                                        "refresh_expires_at": 1766518400
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "只允许携带 refresh_token 访问（ability: refresh-token）。校验账号与店铺状态后删除当前 Token，并返回新的 access_token 与 refresh_token。",
+                "x-apifox-folder": "商家端/认证管理"
+            }
+        },
+        "/shop/v1/logout": {
+            "post": {
+                "tags": [
+                    "商家认证管理"
+                ],
+                "summary": "退出登录",
+                "operationId": "post.shop.v1.logout",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "退出成功",
+                                    "data": []
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "删除当前 access_token，退出登录。",
+                "x-apifox-folder": "商家端/认证管理"
+            }
+        },
+        "/shop/v1/permissions": {
+            "get": {
+                "tags": [
+                    "商家权限管理"
+                ],
+                "summary": "权限列表",
+                "operationId": "shop.permissions.index",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.permissions.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.permissions.index。仅返回 guard_name=shop 的店铺端权限，并组装为树形结构（字段含 id、key、name、path、icon、type、guard_name、sort、remark、parent_id、children 及时间戳字段）。",
+                "x-apifox-folder": "商家端/权限管理"
+            }
+        },
+        "/shop/v1/role": {
+            "get": {
+                "tags": [
+                    "商家角色管理"
+                ],
+                "summary": "角色列表",
+                "operationId": "shop.role.index",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "每页条数",
+                        "schema": {
+                            "type": "integer",
+                            "example": 10
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "keyword",
+                        "in": "query",
+                        "required": false,
+                        "description": "搜索关键字（模糊匹配角色名称 / 描述）",
+                        "schema": {
+                            "type": "string",
+                            "example": "示例"
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "shop_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "店铺 ID。商家端传当前登录账号所属店铺 ID；不传时只查询系统角色（guard_name=sanctum）",
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.role.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.role.index。分页响应为扁平结构 {code,msg,data,page,total}；每个角色包含 permission_ids（权限 ID 列表）与 user_count（关联账号数）。",
+                "x-apifox-folder": "商家端/角色管理"
+            },
+            "post": {
+                "tags": [
+                    "商家角色管理"
+                ],
+                "summary": "新增角色",
+                "operationId": "shop.role.store",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.role.store）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.role.store。商家端创建店铺角色时 guard_name 固定为 shop，shop_id 传当前登录账号所属店铺 ID；角色名称不能为「超级管理员」，同名判定按 guard_name + shop_id 隔离。",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "角色名称，不能为「超级管理员」，同一 guard_name + shop_id 下唯一",
+                                        "example": "店铺运营"
+                                    },
+                                    "status": {
+                                        "enum": [
+                                            0,
+                                            1
+                                        ],
+                                        "type": "integer",
+                                        "description": "状态：0=禁用 1=启用",
+                                        "example": 1
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "角色描述",
+                                        "example": "负责店铺日常运营"
+                                    },
+                                    "permission_ids": {
+                                        "type": "array",
+                                        "description": "分配给角色的权限 ID 数组",
+                                        "items": {
+                                            "type": "integer"
+                                        },
+                                        "example": [
+                                            1,
+                                            2
+                                        ]
+                                    },
+                                    "guard_name": {
+                                        "enum": [
+                                            "sanctum",
+                                            "shop"
+                                        ],
+                                        "type": "string",
+                                        "description": "归属端：sanctum=系统角色，shop=店铺角色（商家端固定传 shop）",
+                                        "example": "shop"
+                                    },
+                                    "shop_id": {
+                                        "type": "integer",
+                                        "nullable": true,
+                                        "description": "所属店铺 ID（shop 表 id）；系统角色传 null，商家端角色传当前登录账号所属店铺 ID",
+                                        "example": 1
+                                    }
+                                },
+                                "required": [
+                                    "name",
+                                    "status",
+                                    "guard_name"
+                                ],
+                                "example": {
+                                    "name": "店铺运营",
+                                    "status": 1,
+                                    "description": "负责店铺日常运营",
+                                    "permission_ids": [
+                                        1,
+                                        2
+                                    ],
+                                    "guard_name": "shop",
+                                    "shop_id": 1
+                                }
+                            },
+                            "example": {
+                                "name": "店铺运营",
+                                "status": 1,
+                                "description": "负责店铺日常运营",
+                                "permission_ids": [
+                                    1,
+                                    2
+                                ],
+                                "guard_name": "shop",
+                                "shop_id": 1
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/角色管理"
+            },
+            "delete": {
+                "tags": [
+                    "商家角色管理"
+                ],
+                "summary": "删除角色",
+                "operationId": "shop.role.destroy",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.role.destroy）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.role.destroy。支持逗号分隔批量删除，ID 通过请求体 ids 传入。",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "ids"
+                                ],
+                                "properties": {
+                                    "ids": {
+                                        "type": "string",
+                                        "description": "要操作的 ID，多个用英文逗号分隔",
+                                        "example": "1,2,3"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/角色管理"
+            }
+        },
+        "/shop/v1/role/{id}": {
+            "put": {
+                "tags": [
+                    "商家角色管理"
+                ],
+                "summary": "修改角色",
+                "operationId": "shop.role.update",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "角色 ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.role.update）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.role.update。商家端编辑店铺角色时 guard_name 固定为 shop，shop_id 传当前登录账号所属店铺 ID；角色名称不能为「超级管理员」，同名判定按 guard_name + shop_id 隔离，编辑时自动排除当前角色自身。",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "角色名称，不能为「超级管理员」，同一 guard_name + shop_id 下唯一",
+                                        "example": "店铺运营"
+                                    },
+                                    "status": {
+                                        "enum": [
+                                            0,
+                                            1
+                                        ],
+                                        "type": "integer",
+                                        "description": "状态：0=禁用 1=启用",
+                                        "example": 1
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "角色描述",
+                                        "example": "负责店铺日常运营"
+                                    },
+                                    "permission_ids": {
+                                        "type": "array",
+                                        "description": "分配给角色的权限 ID 数组",
+                                        "items": {
+                                            "type": "integer"
+                                        },
+                                        "example": [
+                                            1,
+                                            2
+                                        ]
+                                    },
+                                    "guard_name": {
+                                        "enum": [
+                                            "sanctum",
+                                            "shop"
+                                        ],
+                                        "type": "string",
+                                        "description": "归属端：sanctum=系统角色，shop=店铺角色（商家端固定传 shop）",
+                                        "example": "shop"
+                                    },
+                                    "shop_id": {
+                                        "type": "integer",
+                                        "nullable": true,
+                                        "description": "所属店铺 ID（shop 表 id）；系统角色传 null，商家端角色传当前登录账号所属店铺 ID",
+                                        "example": 1
+                                    }
+                                },
+                                "required": [
+                                    "name",
+                                    "status",
+                                    "guard_name"
+                                ],
+                                "example": {
+                                    "name": "店铺运营",
+                                    "status": 1,
+                                    "description": "负责店铺日常运营",
+                                    "permission_ids": [
+                                        1,
+                                        2
+                                    ],
+                                    "guard_name": "shop",
+                                    "shop_id": 1
+                                }
+                            },
+                            "example": {
+                                "name": "店铺运营",
+                                "status": 1,
+                                "description": "负责店铺日常运营",
+                                "permission_ids": [
+                                    1,
+                                    2
+                                ],
+                                "guard_name": "shop",
+                                "shop_id": 1
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/角色管理"
+            }
+        },
+        "/shop/v1/role/status": {
+            "put": {
+                "tags": [
+                    "商家角色管理"
+                ],
+                "summary": "编辑状态",
+                "operationId": "shop.role.updateStatus",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.role.updateStatus）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.role.updateStatus。注意：当前 routes/shop.php 中该路由为 PUT /shop/v1/role/status，未定义 {id} 路由参数，而 RoleController::updateStatus 需要 id 参数，联调前请先确认路由是否修正为 PUT /shop/v1/role/status/{id}。",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "enum": [
+                                            0,
+                                            1
+                                        ],
+                                        "type": "integer",
+                                        "description": "状态：0=禁用 1=启用",
+                                        "example": 1
+                                    }
+                                },
+                                "required": [
+                                    "status"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/角色管理"
+            }
+        },
+        "/shop/v1/user/info": {
+            "get": {
+                "tags": [
+                    "商家员工管理"
+                ],
+                "summary": "当前账号信息",
+                "operationId": "get.shop.v1.user.info",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": {
+                                        "id": 1,
+                                        "user_type": "shop",
+                                        "username": "shopadmin",
+                                        "shop_id": 1,
+                                        "shop_name": "示例店铺",
+                                        "status": 1
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "返回当前登录的商家账号信息及所属店铺信息。",
+                "x-apifox-folder": "商家端/员工管理"
+            }
+        },
+        "/shop/v1/user/permissions": {
+            "get": {
+                "tags": [
+                    "商家员工管理"
+                ],
+                "summary": "获取当前账号权限",
+                "operationId": "get.shop.v1.user.permissions",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "menu_permissions 为菜单权限树；button_permissions 为按钮权限标识（key）组成的字符串数组。店铺主账号（已开通店铺且 parent_id 为空）直接拥有店铺端全部权限。",
+                "x-apifox-folder": "商家端/员工管理"
+            }
+        },
+        "/shop/v1/user": {
+            "get": {
+                "tags": [
+                    "商家员工管理"
+                ],
+                "summary": "员工列表",
+                "operationId": "shop.user.index",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "每页条数",
+                        "schema": {
+                            "type": "integer",
+                            "example": 10
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.user.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.user.index。仅返回当前账号下属的员工列表（不包含主账号），分页响应为扁平结构 {code,msg,data,page,total}。",
+                "x-apifox-folder": "商家端/员工管理"
+            },
+            "post": {
+                "tags": [
+                    "商家员工管理"
+                ],
+                "summary": "新增员工",
+                "operationId": "shop.user.store",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.user.store）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.user.store。注意：当前后端 Shop\\v1\\System\\UserController::store 为空实现，暂不支持新增员工。",
+                "x-apifox-folder": "商家端/员工管理"
+            }
+        },
+        "/shop/v1/user/status": {
+            "put": {
+                "tags": [
+                    "商家员工管理"
+                ],
+                "summary": "批量更新员工状态",
+                "operationId": "shop.user.updateStatus",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.user.updateStatus）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.user.updateStatus。支持逗号分隔批量更新状态。",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "ids",
+                                    "status"
+                                ],
+                                "properties": {
+                                    "ids": {
+                                        "type": "string",
+                                        "description": "要操作的 ID，多个用英文逗号分隔",
+                                        "example": "1,2"
+                                    },
+                                    "status": {
+                                        "enum": [
+                                            0,
+                                            1
+                                        ],
+                                        "type": "integer",
+                                        "description": "状态：0=禁用 1=启用",
+                                        "example": 1
+                                    }
+                                },
+                                "example": {
+                                    "ids": "1,2",
+                                    "status": 1
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/员工管理"
+            }
         }
     },
     "components": {
@@ -9407,6 +10450,59 @@
                     "msg",
                     "data"
                 ]
+            },
+            "ShopLoginResponse": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "msg": {
+                        "type": "string",
+                        "example": "ok"
+                    },
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "access_token": {
+                                "type": "string",
+                                "description": "接口访问 Token，放入 Authorization: Bearer {{shop_access_token}}"
+                            },
+                            "refresh_token": {
+                                "type": "string",
+                                "description": "刷新 Token（仅刷新接口使用），放入 Authorization: Bearer {{shop_refresh_token}}"
+                            },
+                            "expires_at": {
+                                "type": "integer",
+                                "description": "access_token 过期时间戳（秒）"
+                            },
+                            "refresh_expires_at": {
+                                "type": "integer",
+                                "description": "refresh_token 过期时间戳（秒）"
+                            },
+                            "user_type": {
+                                "type": "string",
+                                "enum": [
+                                    "shop"
+                                ],
+                                "description": "账号类型，商家端固定为 shop"
+                            }
+                        },
+                        "required": [
+                            "access_token",
+                            "refresh_token",
+                            "expires_at",
+                            "refresh_expires_at",
+                            "user_type"
+                        ]
+                    }
+                },
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ]
             }
         },
         "parameters": {
@@ -9452,6 +10548,28 @@
                 "schema": {
                     "type": "string",
                     "default": "Bearer {{app_refresh_token}}"
+                }
+            },
+            "ShopAuthorization": {
+                "name": "Authorization",
+                "in": "header",
+                "required": true,
+                "description": "商家端登录接口返回的 access_token（需提取到全局变量 shop_access_token），格式：Bearer {{shop_access_token}}",
+                "example": "Bearer {{shop_access_token}}",
+                "schema": {
+                    "type": "string",
+                    "default": "Bearer {{shop_access_token}}"
+                }
+            },
+            "ShopRefreshAuthorization": {
+                "name": "Authorization",
+                "in": "header",
+                "required": true,
+                "description": "商家端登录接口返回的 refresh_token（需提取到全局变量 shop_refresh_token，仅刷新接口使用），格式：Bearer {{shop_refresh_token}}",
+                "example": "Bearer {{shop_refresh_token}}",
+                "schema": {
+                    "type": "string",
+                    "default": "Bearer {{shop_refresh_token}}"
                 }
             }
         }
