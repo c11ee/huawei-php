@@ -11,9 +11,6 @@ use Spatie\Permission\Models\Role;
 
 class RoleController extends Controller
 {
-    /** 系统端角色统一使用 sanctum guard（店铺角色单独维护，不在本表） */
-    private const GUARD = 'sanctum';
-
     /**
      * Display a listing of the resource.
      */
@@ -65,7 +62,7 @@ class RoleController extends Controller
             'name' => $request->name,
             'status' => $request->status,
             'description' => $request->description ?? "",
-            'guard_name' => self::GUARD,
+            'guard_name' => $request->guard_name,
         ]);
 
         // 分配权限
@@ -77,7 +74,7 @@ class RoleController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, string $id)
+    public function update(RoleRequest $request, string $id)
     {
         // 不允许使用保留名称
         if ($request->name === '超级管理员') {
@@ -93,6 +90,7 @@ class RoleController extends Controller
             'name' => $request->name,
             'status' => $request->status,
             'description' => $request->description ?? "",
+            'guard_name' => $request->guard_name,
         ]);
 
         // 分配权限

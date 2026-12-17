@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class RoleRequest extends FormRequest
 {
@@ -23,11 +24,23 @@ class RoleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => 'required|string|max:255|unique:roles,name|not_in:超级管理员',
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                'not_in:超级管理员',
+                // 校验是否有重复
+                Rule::unique('roles', 'name')
+                    // 校验唯一时, 忽略某一行
+                    ->ignore(
+                        $this->isMethod('POST') ? null : $this->route('id')
+                    ),
+            ],
             'status' => 'required|integer|in:0,1',
             'description' => 'nullable|string|max:255',
             'permission_ids' => 'array',
-            'permission_ids.*' => 'integer|exists:permissions,id'
+            'permission_ids.*' => 'integer|exists:permissions,id',
+            'guard_name' => 'required|in:sanctum,shop',
         ];
     }
 
@@ -47,6 +60,8 @@ class RoleRequest extends FormRequest
             'permission_ids.array' => '权限ID必须为数组',
             'permission_ids.*.integer' => '权限ID必须为整数',
             'permission_ids.*.exists' => '权限ID不存在',
+            'guard_name.required' => 'guard名称不能为空',
+            'guard_name.in' => 'guard名称只能为sanctum或shop',
         ];
     }
 }
