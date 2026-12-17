@@ -43,6 +43,8 @@ Route::prefix('shop')->group(function () {
                 Route::get('/', [UserController::class, 'index'])->name('shop.user.index')->middleware('can:shop.user.index');
                 Route::post('/', [UserController::class, 'store'])->name('shop.user.store')->middleware('can:shop.user.store');
                 Route::put('/status', [UserController::class, 'updateStatus'])->name('shop.user.updateStatus')->middleware('can:shop.user.updateStatus');
+                Route::put('/{id}', [UserController::class, 'update'])->name('shop.user.update')->middleware('can:shop.user.update');
+                Route::delete('/{id}', [UserController::class, 'destroy'])->name('shop.user.destroy')->middleware('can:shop.user.destroy');
             });
 
             // 商品管理

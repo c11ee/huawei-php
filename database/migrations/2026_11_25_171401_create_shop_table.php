@@ -62,6 +62,7 @@ return new class extends Migration
             $table->string('contact_phone', 20)->comment('联系电话 用于重置密码');
 
             $table->foreignId('parent_id')->nullable()->constrained('shop_admin')->cascadeOnDelete()->comment('父级账号ID NULL:主账号 有值:子账号');
+            $table->unsignedBigInteger('role_id')->default(0)->comment('角色ID 0:店铺主账号 有值:自定义角色');
             $table->string('username', 64)->comment('用户名');
             $table->string('password', 255)->comment('密码');
             $table->unsignedTinyInteger('status')->default(1)->comment('账号状态 0:禁用 1:正常');

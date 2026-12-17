@@ -155,12 +155,7 @@ class ShopApplyController extends Controller
             'apply_id'         => 'required|integer|min:1',
             'username'         => 'required|string|max:50',
             'password'         => 'required|string|min:8|max:20',
-            'confirm_password' => 'required|string|min:8|max:20',
         ]);
-
-        if ($validated['password'] !== $validated['confirm_password']) {
-            return ApiResponse::error('两次输入密码不一致');
-        }
 
         $userId = (int) $request->user()->id;
 
