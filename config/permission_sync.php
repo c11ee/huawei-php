@@ -143,6 +143,13 @@ return [
                 'sort' => 130,
                 'parent' => 'system',
             ],
+            'operation-log' => [
+                'label' => '操作日志',
+                'module' => 'system',
+                'icon' => 'ri:file-list-3-line',
+                'sort' => 140,
+                'parent' => 'system',
+            ],
         ],
 
         // 商家端菜单
@@ -177,6 +184,15 @@ return [
                 'sort' => 25,
                 // 前端页面：src/views/shop/user/index.vue
                 'prefix' => 'shop/user',
+                'parent' => 'shop',
+            ],
+            // 商家端路由名形如 shop.operation-log.index，资源名为 shop.operation-log
+            'shop.operation-log' => [
+                'label' => '操作日志',
+                'icon' => 'ri:file-list-3-line',
+                'sort' => 30,
+                // 前端页面：src/views/shop/operation-log/index.vue
+                'prefix' => 'shop/operation-log',
                 'parent' => 'shop',
             ],
         ],

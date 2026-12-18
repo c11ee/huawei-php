@@ -3,6 +3,7 @@
 use App\Http\Controllers\Shop\v1\Auth\AuthController;
 use App\Http\Controllers\Shop\v1\System\PermissionController;
 use App\Http\Controllers\Admin\v1\System\RoleController;
+use App\Http\Controllers\Shop\v1\System\OperationLogController;
 use App\Http\Controllers\Shop\v1\System\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +21,11 @@ Route::prefix('shop')->group(function () {
         Route::middleware(['auth:shop', 'ability:access-api'])->group(function () {
             // 写在 auth:shop middleware 里，才能获取到用户信息
             Route::post('logout', [AuthController::class, 'logout']);
+
+            // 操作日志管理
+            Route::prefix('operation-log')->group(function () {
+                Route::get('/', [OperationLogController::class, 'index'])->name('shop.operation-log.index')->middleware('can:shop.operation-log.index');
+            });
 
             // 权限管理
             Route::prefix('permissions')->group(function () {

@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\v1\System\UserController;
 use App\Http\Controllers\Admin\v1\Product\ProductController;
 use App\Http\Controllers\Admin\v1\Shop\ShopAdminController;
 use App\Http\Controllers\Admin\v1\Shop\ShopApplyController;
+use App\Http\Controllers\Admin\v1\System\OperationLogController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')->group(function () {
@@ -31,6 +32,10 @@ Route::prefix('admin')->group(function () {
             // 写在 auth:sanctum middleware 里，才能获取到用户信息
             Route::post('logout', [AuthController::class, 'logout']);
 
+            // 操作日志管理
+            Route::prefix('operation-log')->group(function () {
+                Route::get('/', [OperationLogController::class, 'index'])->name('operation-log.index')->middleware('can:operation-log.index');
+            });
 
             // 权限管理
             Route::prefix('permissions')->group(function () {

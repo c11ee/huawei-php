@@ -19,6 +19,9 @@
             "name": "用户管理"
         },
         {
+            "name": "操作日志"
+        },
+        {
             "name": "文件夹管理"
         },
         {
@@ -83,6 +86,9 @@
         },
         {
             "name": "商家员工管理"
+        },
+        {
+            "name": "商家操作日志"
         }
     ],
     "paths": {
@@ -243,6 +249,151 @@
                     }
                 },
                 "x-apifox-folder": "后台/认证管理"
+            }
+        },
+        "/admin/v1/operation-log": {
+            "get": {
+                "tags": [
+                    "操作日志"
+                ],
+                "summary": "操作日志列表",
+                "operationId": "operation-log.index",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "每页条数",
+                        "schema": {
+                            "type": "integer",
+                            "example": 10
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "keyword",
+                        "in": "query",
+                        "required": false,
+                        "description": "搜索关键字（操作人名称 / 操作对象名称 / 操作描述）",
+                        "schema": {
+                            "type": "string",
+                            "example": "张工"
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "module",
+                        "in": "query",
+                        "required": false,
+                        "description": "操作模块，如 user/product/shop",
+                        "schema": {
+                            "type": "string",
+                            "example": "user"
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "action",
+                        "in": "query",
+                        "required": false,
+                        "description": "操作动作，如 store/update/destroy/audit",
+                        "schema": {
+                            "type": "string",
+                            "example": "update"
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "operator_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "操作人ID",
+                        "schema": {
+                            "type": "integer",
+                            "example": 7
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "created_at",
+                        "in": "query",
+                        "required": false,
+                        "description": "操作时间范围，[开始时间, 结束时间]，需传两个值",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "example": [
+                                "2026-12-01 00:00:00",
+                                "2026-12-18 23:59:59"
+                            ]
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "执行结果 0: 失败 1: 成功",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ],
+                            "example": 1
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "$ref": "#/components/parameters/AdminAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 operation-log.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：operation-log.index\n支持按关键字、模块、动作、操作人、条件时间范围、执行结果筛选，分页返回。",
+                "x-apifox-folder": "后台/操作日志"
             }
         },
         "/admin/v1/permissions": {
@@ -10640,6 +10791,151 @@
                 },
                 "description": "需要权限：shop.user.destroy。只能删除当前登录账号下属的员工，不能删除主账号或其他店铺员工；员工不存在时返回 code=0「员工不存在」。",
                 "x-apifox-folder": "商家端/员工管理"
+            }
+        },
+        "/shop/v1/operation-log": {
+            "get": {
+                "tags": [
+                    "商家操作日志"
+                ],
+                "summary": "操作日志列表",
+                "operationId": "shop.operation-log.index",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "每页条数",
+                        "schema": {
+                            "type": "integer",
+                            "example": 10
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "keyword",
+                        "in": "query",
+                        "required": false,
+                        "description": "搜索关键字（操作人名称 / 操作对象名称 / 操作描述）",
+                        "schema": {
+                            "type": "string",
+                            "example": "张工"
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "module",
+                        "in": "query",
+                        "required": false,
+                        "description": "操作模块，如 user/product/shop",
+                        "schema": {
+                            "type": "string",
+                            "example": "user"
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "action",
+                        "in": "query",
+                        "required": false,
+                        "description": "操作动作，如 store/update/destroy/audit",
+                        "schema": {
+                            "type": "string",
+                            "example": "update"
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "operator_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "操作人ID",
+                        "schema": {
+                            "type": "integer",
+                            "example": 7
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "created_at",
+                        "in": "query",
+                        "required": false,
+                        "description": "操作时间范围，[开始时间, 结束时间]，需传两个值",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "example": [
+                                "2026-12-01 00:00:00",
+                                "2026-12-18 23:59:59"
+                            ]
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "执行结果 0: 失败 1: 成功",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ],
+                            "example": 1
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.operation-log.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.operation-log.index\n仅返回当前登录账号所属店铺的操作日志，支持按关键字、模块、动作、操作人、条件时间范围、执行结果筛选，分页返回。",
+                "x-apifox-folder": "商家端/操作日志"
             }
         }
     },

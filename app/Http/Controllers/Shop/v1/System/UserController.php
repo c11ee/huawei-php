@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Shop\v1\System;
 
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
-use App\Models\Shop\Shop;
 use App\Models\Shop\ShopAdmin;
 use App\Traits\BatchOperationTrait;
 use Illuminate\Http\Request;
@@ -98,7 +97,8 @@ class UserController extends Controller
     {
         $user = $request->user();
         $parent_id = $user->parent_id ?? $user->id;
-        $shop_id = Shop::where('shop_admin_id', $parent_id)->value('id');
+        // 归属店铺：主账号取自身店铺，子账号取主账号的店铺
+        $shop_id = $user instanceof ShopAdmin ? $user->resolveShop()?->id : null;
 
         $validated = $request->validate([
             'contact_phone'    => ['required', 'size:11', 'regex:/^1[3-9]\d{9}$/'],

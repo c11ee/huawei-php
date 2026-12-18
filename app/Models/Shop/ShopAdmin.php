@@ -42,6 +42,20 @@ class ShopAdmin extends Authenticatable
         return $this->hasOne(Shop::class, 'shop_admin_id');
     }
 
+    /** 所属主账号（仅子账号有值） */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(ShopAdmin::class, 'parent_id');
+    }
+
+    /** 获取账号归属的店铺：主账号取自身店铺，子账号取主账号的店铺 */
+    public function resolveShop(): ?Shop
+    {
+        return $this->parent_id === null
+            ? $this->shop
+            : $this->parent?->shop;
+    }
+
     /** 关联的入驻申请 */
     public function apply(): BelongsTo
     {

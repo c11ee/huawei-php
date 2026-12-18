@@ -7,10 +7,13 @@ use App\Http\Requests\UserRequest;
 use App\Http\Resources\UserResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\System\User;
+use App\Traits\RecordsOperationLog;
 use Illuminate\Http\Request;
 
 class UserController extends Controller
 {
+    use RecordsOperationLog;
+
     /**
      * Display a listing of the resource.
      */
@@ -47,14 +50,27 @@ class UserController extends Controller
             'phone' => $request->phone ?? '',
             'email' => $request->email ?? '',
             'status' => $request->status,
-            'role_ids' => $request->role_ids,
             'password' => bcrypt($request->password),
             'avatar' => $request->avatar ?? '',
         ];
-        $user = User::create($data);
 
-        $roleIds = array_map('intval', explode(',', $request->role_ids));
-        $user->syncRoles($roleIds);
+        $this->transactionWithLog([
+            'module'      => 'user',
+            'action'      => 'create',
+            'target_type' => 'user',
+            'target_name' => $request->username ?? '',
+            'description' => '添加用户',
+        ], function () use ($data, $request) {
+            $roleIds = array_map('intval', explode(',', $request->role_ids));
+            // 角色交给 spatie 的 syncRoles 写入，不再写旧 role_ids 字段
+            $user = User::create($data);
+            $user->syncRoles($roleIds);
+
+            return [[
+                'target_id'  => $user->id,
+                'new_values' => $user->toArray(),
+            ]];
+        });
 
         return ApiResponse::success([], '添加成功');
     }
@@ -81,7 +97,7 @@ class UserController extends Controller
         $user = User::with('roles')->find($id);
 
         if (!$user) {
-            return ApiResponse::error('用户不存在', 404);
+            return ApiResponse::error('用户不存在');
         }
 
         $data = [
@@ -96,9 +112,29 @@ class UserController extends Controller
         if ($request->password) {
             $data['password'] = bcrypt($request->password);
         }
-        $user->update($data);
-        $roleIds = array_map('intval', explode(',', $request->role_ids));
-        $user->syncRoles($roleIds);
+
+        $this->transactionWithLog([
+            'module'      => 'user',
+            'action'      => 'update',
+            'target_type' => 'user',
+            'target_id'   => $user->id,
+            'target_name' => $user->username ?? '',
+            'description' => '更新用户',
+        ], function () use ($user, $data, $request) {
+            $oldValues = clone $user;
+
+            $roleIds = array_map('intval', explode(',', $request->role_ids));
+            // 角色交给 spatie 的 syncRoles 写入，不再写旧 role_ids 字段
+            unset($data['role_ids']);
+            $user->update($data);
+            $user->syncRoles($roleIds);
+
+            return [[
+                'old_values'  => $oldValues->toArray(),
+                // 重新加载角色, 保证 new_values 也含 roles, diff 才准确
+                'new_values'  => $user->fresh()->load('roles')->toArray(),
+            ]];
+        });
 
         return ApiResponse::success([], '更新成功');
     }
@@ -117,7 +153,37 @@ class UserController extends Controller
             return ApiResponse::error('参数错误');
         }
 
-        User::destroy($ids);
+        // 批量删除失败时无法定位到单个用户，失败日志用 ID 串记录 target_name
+        $this->transactionWithLog([
+            'module'      => 'user',
+            'action'      => 'destroy',
+            'target_type' => 'user',
+            'target_name' => implode(',', $ids),
+            'description' => '删除用户',
+        ], function () use ($ids) {
+            // 删除前先查出用户, 用于记录删除日志 (删除后就查不到了)
+            $users = User::with('roles')->whereIn('id', $ids)->get();
+
+            $logs = [];
+            foreach ($users as $user) {
+                // 清理角色关联, 避免 model_has_roles 残留脏数据
+                $user->syncRoles([]);
+
+                // 每个用户一条删除日志，old_values 记录删除前快照
+                $logs[] = [
+                    'target_id'   => $user->id,
+                    'target_name' => $user->username ?? '',
+                    'old_values'  => $user->toArray(),
+                    'new_values'  => [],
+                ];
+            }
+
+            if ($users->isNotEmpty()) {
+                User::destroy($users->pluck('id')->all());
+            }
+
+            return $logs;
+        });
 
         return ApiResponse::success([], '删除成功');
     }
@@ -132,9 +198,25 @@ class UserController extends Controller
         if (!$user) {
             return ApiResponse::error("数据不存在");
         }
-        $user->update([
-            'status' => $request->status,
-        ]);
+
+        $this->transactionWithLog([
+            'module'      => 'user',
+            'action'      => 'update',
+            'target_type' => 'user',
+            'target_id'   => $user->id,
+            'target_name' => $user->username ?? '',
+            'description' => '更新用户',
+        ], function () use ($user, $request) {
+            $oldValues = clone $user;
+            $user->update([
+                'status' => $request->status,
+            ]);
+
+            return [[
+                'old_values' => $oldValues->toArray(),
+                'new_values' => $user->toArray(),
+            ]];
+        });
 
         return ApiResponse::success([], '更新成功');
     }
