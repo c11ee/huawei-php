@@ -64,4 +64,16 @@ trait RecycleFolderTrait
         Attachment::whereIn('folder_id', $allFolderIds)->delete();
         Folder::whereIn('id', $allFolderIds)->delete();
     }
+
+    /**
+     * 文件夹日志快照（只保留目录结构核心字段）
+     */
+    protected function folderLogSnapshot(Folder $folder): array
+    {
+        return [
+            'name'      => $folder->name,
+            'parent_id' => (int) $folder->parent_id,
+            'sort'      => (int) $folder->sort,
+        ];
+    }
 }

@@ -7,13 +7,14 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Auth\AppUser;
 use App\Models\Auth\AppUserAuth;
 use App\Services\Aliyun\DypnsapiService;
+use App\Traits\RecordsOperationLog;
 use App\Traits\TokenTrait;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class AuthController extends Controller
 {
-    use TokenTrait;
+    use TokenTrait, RecordsOperationLog;
 
     protected DypnsapiService $authService;
 
@@ -69,6 +70,7 @@ class AuthController extends Controller
         }
 
         // 是否第一次登录,需要在 app_user, app_user_auth 表中创建用户
+        $isNewUser = !$user;
         if (!$user) {
             $user = DB::transaction(function () use ($mobile) {
                 $user = AppUser::create([
@@ -92,6 +94,21 @@ class AuthController extends Controller
                 'last_login_at' => now(),
             ]);
         }
+
+        // 登录成功日志（此时尚未建立认证上下文，显式指定操作人）
+        $displayName = $this->appUserDisplayName($user);
+
+        $this->recordOperationLog([
+            'operator_id'   => $user->id,
+            'operator_type' => 'app',
+            'operator_name' => $displayName,
+            'module'        => 'auth',
+            'action'        => 'login',
+            'target_type'   => 'app_user',
+            'target_id'     => $user->id,
+            'target_name'   => $displayName,
+            'description'   => $isNewUser ? '首次登录并自动注册' : '用户登录',
+        ]);
 
         return ApiResponse::success($this->issueTokens($user), '登录成功');
     }
@@ -124,9 +141,35 @@ class AuthController extends Controller
         if ($user) {
             // 删除当前 Token
             $user->currentAccessToken()->delete();
+
+            $displayName = $this->appUserDisplayName($user);
+
+            $this->recordOperationLog([
+                'operator_id'   => $user->id,
+                'operator_type' => 'app',
+                'operator_name' => $displayName,
+                'module'        => 'auth',
+                'action'        => 'logout',
+                'target_type'   => 'app_user',
+                'target_id'     => $user->id,
+                'target_name'   => $displayName,
+                'description'   => '用户退出登录',
+            ]);
         }
 
         return ApiResponse::success([], '退出成功');
+    }
+
+    /**
+     * 用户展示名称：优先用户名，没有则使用脱敏手机号
+     */
+    private function appUserDisplayName(AppUser $user): string
+    {
+        if (!empty($user->username)) {
+            return $user->username;
+        }
+
+        return $user->mobile ? substr_replace($user->mobile, '****', 3, 4) : '';
     }
 
     /**

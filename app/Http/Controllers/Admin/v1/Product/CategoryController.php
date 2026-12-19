@@ -5,12 +5,12 @@ namespace App\Http\Controllers\Admin\v1\Product;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use App\Models\Product\ProductCategory;
-use App\Traits\BatchOperationTrait;
+use App\Traits\RecordsOperationLog;
 use Illuminate\Http\Request;
 
 class CategoryController extends Controller
 {
-    use BatchOperationTrait;
+    use RecordsOperationLog;
 
     /**
      * 分类列表（树形，不分页）
@@ -36,7 +36,20 @@ class CategoryController extends Controller
             return ApiResponse::error('父分类不存在');
         }
 
-        ProductCategory::create($data);
+        $this->transactionWithLog([
+            'module'      => 'category',
+            'action'      => 'create',
+            'target_type' => 'product_category',
+            'target_name' => $data['category_name'],
+            'description' => '添加分类',
+        ], function () use ($data) {
+            $category = ProductCategory::create($data);
+
+            return [[
+                'target_id'  => $category->id,
+                'new_values' => $this->categorySnapshot($category),
+            ]];
+        });
 
         return ApiResponse::success([], '添加成功');
     }
@@ -64,21 +77,36 @@ class CategoryController extends Controller
             }
         }
 
-        $category->update($data);
+        $this->transactionWithLog([
+            'module'      => 'category',
+            'action'      => 'update',
+            'target_type' => 'product_category',
+            'target_id'   => $category->id,
+            'target_name' => $category->category_name ?? '',
+            'description' => '更新分类',
+        ], function () use ($category, $data) {
+            $oldValues = $this->categorySnapshot($category);
+            $category->update($data);
 
-        // 状态变更时, 级联同步到所有子孙分类
-        if ($category->wasChanged('status')) {
-            $childIds = array_values(array_diff(
-                $this->descendantIds((int) $category->id),
-                [(int) $category->id]
-            ));
+            // 状态变更时, 级联同步到所有子孙分类
+            if ($category->wasChanged('status')) {
+                $childIds = array_values(array_diff(
+                    $this->descendantIds((int) $category->id),
+                    [(int) $category->id]
+                ));
 
-            if ($childIds !== []) {
-                ProductCategory::whereIn('id', $childIds)->update([
-                    'status' => $category->status,
-                ]);
+                if ($childIds !== []) {
+                    ProductCategory::whereIn('id', $childIds)->update([
+                        'status' => $category->status,
+                    ]);
+                }
             }
-        }
+
+            return [[
+                'old_values' => $oldValues,
+                'new_values' => $this->categorySnapshot($category),
+            ]];
+        });
 
         return ApiResponse::success([], '更新成功');
     }
@@ -88,15 +116,65 @@ class CategoryController extends Controller
      */
     public function destroy(Request $request)
     {
+        $request->validate([
+            'ids' => 'required|string',
+        ], [
+            'ids.required' => 'ID不能为空',
+        ]);
+
+        $ids = $this->parseIds($request->ids);
+        if ($ids === []) {
+            return ApiResponse::error('参数错误');
+        }
+
         // 连同子孙分类一并删除
-        return $this->batchDelete($request, ProductCategory::class, function (array $ids) {
-            $deleteIds = [];
-            foreach ($ids as $categoryId) {
-                $deleteIds = array_merge($deleteIds, $this->descendantIds($categoryId));
+        $deleteIds = [];
+        foreach ($ids as $categoryId) {
+            $deleteIds = array_merge($deleteIds, $this->descendantIds($categoryId));
+        }
+        $deleteIds = array_values(array_unique($deleteIds));
+
+        $this->transactionWithLog([
+            'module'      => 'category',
+            'action'      => 'destroy',
+            'target_type' => 'product_category',
+            'target_name' => implode(',', $ids),
+            'description' => '删除分类',
+        ], function () use ($deleteIds) {
+            $categories = ProductCategory::whereIn('id', $deleteIds)->get();
+            $logs = [];
+
+            foreach ($categories as $category) {
+                // 先取删除前快照，再立即删除
+                $logs[] = [
+                    'target_id'   => $category->id,
+                    'target_name' => $category->category_name ?? '',
+                    'old_values'  => $this->categorySnapshot($category),
+                    'new_values'  => [],
+                ];
+
+                $category->delete();
             }
 
-            return $deleteIds;
+            return $logs;
         });
+
+        return ApiResponse::success([], '删除成功');
+    }
+
+    /**
+     * 分类日志快照
+     */
+    private function categorySnapshot(ProductCategory $category): array
+    {
+        return [
+            'category_name' => $category->category_name,
+            'parent_id'     => (int) $category->parent_id,
+            'sort'          => (int) $category->sort,
+            'status'        => (int) $category->status,
+            'is_home'       => (int) $category->is_home,
+            'icon'          => $category->icon,
+        ];
     }
 
     /**

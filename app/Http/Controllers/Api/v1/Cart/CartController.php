@@ -6,12 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use App\Models\Cart\AppCartItem;
 use App\Models\Product\ProductSku;
+use App\Traits\RecordsOperationLog;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class CartController extends Controller
 {
+    use RecordsOperationLog;
     /**
      * 获取购物车商品数量
      */
@@ -87,42 +89,65 @@ class CartController extends Controller
 
         $snapshot = $this->buildSnapshot($sku);
 
-        $cartItem = $request->user()->cartItems()->where('sku_id', $sku->id)->first();
+        $this->transactionWithLog([
+            'module'      => 'cart',
+            'action'      => 'create',
+            'target_type' => 'app_cart_item',
+            'target_name' => $sku->name ?? '',
+            'description' => '添加购物车',
+        ], function () use ($request, $sku, $quantity, $snapshot) {
+            $cartItem = $request->user()->cartItems()->where('sku_id', $sku->id)->first();
 
-        if (!$cartItem) {
-            try {
-                // user_id 由 hasMany 关联自动填充
-                $request->user()->cartItems()->create([
-                    'sku_id'        => $sku->id,
-                    'quantity'      => $quantity,
-                    'is_checked'    => 1,
-                    'snapshot_json' => $snapshot,
-                ]);
+            if (!$cartItem) {
+                try {
+                    // user_id 由 hasMany 关联自动填充
+                    $cartItem = $request->user()->cartItems()->create([
+                        'sku_id'        => $sku->id,
+                        'quantity'      => $quantity,
+                        'is_checked'    => 1,
+                        'snapshot_json' => $snapshot,
+                    ]);
 
-                return ApiResponse::success([]);
-            } catch (QueryException $e) {
-                // 并发首次加购命中唯一索引 uk_user_sku: 记录已被另一请求创建, 转为下面的累加
-                $cartItem = $request->user()->cartItems()->where('sku_id', $sku->id)->first();
+                    return [[
+                        'target_id'  => $cartItem->id,
+                        'target_name' => $this->cartItemName($cartItem),
+                        'new_values' => $this->cartItemSnapshot($cartItem),
+                    ]];
+                } catch (QueryException $e) {
+                    // 并发首次加购命中唯一索引 uk_user_sku: 记录已被另一请求创建, 转为下面的累加
+                    $cartItem = $request->user()->cartItems()->where('sku_id', $sku->id)->first();
 
-                if (!$cartItem) {
-                    throw $e;
+                    if (!$cartItem) {
+                        throw $e;
+                    }
                 }
             }
-        }
 
-        // 已达可用库存时提示用户, 否则直接累加(超出部分由 LEAST 截断)
-        // if ($cartItem->quantity >= $available) {
-        //     return ApiResponse::error('库存不足，购物车已达该商品库存上限');
-        // }
+            // 已在购物车: 累加数量并刷新快照(商品删除后展示的是最新数据)
+            $oldValues = $this->cartItemSnapshot($cartItem);
+            $newQuantity = (int) $cartItem->quantity + (int) $quantity;
 
-        // 已在购物车: 累加数量并刷新快照(商品删除后展示的是最新数据)
-        $request->user()->cartItems()
-            ->where('sku_id', $sku->id)
-            ->update([
-                'quantity'      => DB::raw('quantity + ' . (int) $quantity),
-                // Eloquent 的批量 update 不走模型 cast, 需手动转 JSON
-                'snapshot_json' => json_encode($snapshot),
-            ]);
+            $request->user()->cartItems()
+                ->where('sku_id', $sku->id)
+                ->update([
+                    'quantity'      => DB::raw('quantity + ' . (int) $quantity),
+                    // Eloquent 的批量 update 不走模型 cast, 需手动转 JSON
+                    'snapshot_json' => json_encode($snapshot),
+                ]);
+
+            return [[
+                'action'      => 'update',
+                'target_id'   => $cartItem->id,
+                'target_name' => $this->cartItemName($cartItem),
+                'description' => '更新购物车商品数量',
+                'old_values'  => $oldValues,
+                'new_values'  => [
+                    'sku_id'     => (int) $cartItem->sku_id,
+                    'quantity'   => $newQuantity,
+                    'is_checked' => (int) $cartItem->is_checked,
+                ],
+            ]];
+        });
 
         return ApiResponse::success([]);
     }
@@ -140,7 +165,29 @@ class CartController extends Controller
             return ApiResponse::error('参数错误');
         }
 
-        $request->user()->cartItems()->whereIn('id', $ids)->update(['is_checked' => $validated['is_checked']]);
+        $this->transactionWithLog([
+            'module'      => 'cart',
+            'action'      => 'update',
+            'target_type' => 'app_cart_item',
+            'target_name' => implode(',', $ids),
+            'description' => '切换购物车选中状态',
+        ], function () use ($request, $ids, $validated) {
+            $items = $request->user()->cartItems()->whereIn('id', $ids)->get();
+            $logs = [];
+
+            foreach ($items as $item) {
+                $logs[] = [
+                    'target_id'   => $item->id,
+                    'target_name' => $this->cartItemName($item),
+                    'old_values'  => ['is_checked' => (int) $item->is_checked],
+                    'new_values'  => ['is_checked' => (int) $validated['is_checked']],
+                ];
+            }
+
+            $request->user()->cartItems()->whereIn('id', $ids)->update(['is_checked' => $validated['is_checked']]);
+
+            return $logs;
+        });
 
         return ApiResponse::success([]);
     }
@@ -175,7 +222,24 @@ class CartController extends Controller
             return ApiResponse::success([]);
         }
 
-        $cartItem->update(['quantity' => $quantity]);
+        $this->transactionWithLog([
+            'module'      => 'cart',
+            'action'      => 'update',
+            'target_type' => 'app_cart_item',
+            'target_id'   => $cartItem->id,
+            'target_name' => $this->cartItemName($cartItem) ?: ($sku->name ?? ''),
+            'description' => '修改购物车商品数量',
+        ], function () use ($cartItem, $quantity) {
+            $oldQuantity = (int) $cartItem->quantity;
+
+            $cartItem->update(['quantity' => $quantity]);
+
+            return [[
+                'old_values' => ['quantity' => $oldQuantity],
+                'new_values' => ['quantity' => (int) $cartItem->quantity],
+            ]];
+        });
+
         return ApiResponse::success([]);
     }
 
@@ -228,18 +292,37 @@ class CartController extends Controller
 
         $snapshot = $this->buildSnapshot($sku);
 
-        [$target, $merged] = DB::transaction(function () use ($user, $cartItem, $sku, $snapshot) {
+        $result = null;
+
+        $this->transactionWithLog([
+            'module'      => 'cart',
+            'action'      => 'update',
+            'target_type' => 'app_cart_item',
+            'target_id'   => $cartItem->id,
+            'target_name' => $this->cartItemName($cartItem),
+            'description' => '切换购物车规格',
+        ], function () use ($user, $cartItem, $sku, $snapshot, &$result) {
             // 目标规格已在购物车: 合并数量后删除当前项
             $target = $user->cartItems()->where('sku_id', $sku->id)->lockForUpdate()->first();
 
             if ($target) {
+                $oldValues = $this->cartItemSnapshot($target);
                 $quantity = $target->quantity + $cartItem->quantity;
                 $target->update(['quantity' => $quantity, 'snapshot_json' => $snapshot]);
                 $cartItem->delete();
 
-                return [$target, true];
+                $result = [$target, true];
+
+                return [[
+                    'target_id'   => $target->id,
+                    'target_name' => $this->cartItemName($target),
+                    'description' => '切换购物车规格（合并同规格数量）',
+                    'old_values'  => $oldValues,
+                    'new_values'  => $this->cartItemSnapshot($target),
+                ]];
             }
 
+            $oldValues = $this->cartItemSnapshot($cartItem);
             $quantity = $cartItem->quantity;
             $cartItem->update([
                 'sku_id'        => $sku->id,
@@ -248,8 +331,18 @@ class CartController extends Controller
             // 上面读取 spu_id 时已缓存旧 sku 关联, 切换后需清掉, 保证 product 用新 SKU 组装
             $cartItem->unsetRelation('sku');
 
-            return [$cartItem, false];
+            $result = [$cartItem, false];
+
+            return [[
+                'target_id'   => $cartItem->id,
+                'target_name' => $this->cartItemName($cartItem),
+                'description' => '切换购物车规格',
+                'old_values'  => $oldValues,
+                'new_values'  => $this->cartItemSnapshot($cartItem),
+            ]];
         });
+
+        [$target, $merged] = $result;
 
         return ApiResponse::success([
             'cart'     => $this->formatCartItem($target),
@@ -267,9 +360,48 @@ class CartController extends Controller
         if ($ids === []) {
             return ApiResponse::error('参数错误');
         }
-        $request->user()->cartItems()->whereIn('id', $ids)->delete();
+
+        $this->transactionWithLog([
+            'module'      => 'cart',
+            'action'      => 'destroy',
+            'target_type' => 'app_cart_item',
+            'target_name' => implode(',', $ids),
+            'description' => '删除购物车商品',
+        ], function () use ($request, $ids) {
+            $items = $request->user()->cartItems()->whereIn('id', $ids)->get();
+            $logs = [];
+
+            foreach ($items as $item) {
+                $logs[] = [
+                    'target_id'   => $item->id,
+                    'target_name' => $this->cartItemName($item),
+                    'old_values'  => $this->cartItemSnapshot($item),
+                    'new_values'  => [],
+                ];
+            }
+
+            $request->user()->cartItems()->whereIn('id', $ids)->delete();
+
+            return $logs;
+        });
 
         return ApiResponse::success([]);
+    }
+
+    /** 购物车条目展示名称（取快照中的 SKU 名称） */
+    private function cartItemName(AppCartItem $item): string
+    {
+        return (string) data_get($item->snapshot_json, 'sku_name', '') ?: ('SKU ' . $item->sku_id);
+    }
+
+    /** 购物车条目日志快照（不记录完整快照 JSON） */
+    private function cartItemSnapshot(AppCartItem $item): array
+    {
+        return [
+            'sku_id'     => (int) $item->sku_id,
+            'quantity'   => (int) $item->quantity,
+            'is_checked' => (int) $item->is_checked,
+        ];
     }
 
     /** 组装与列表一致的购物车条目结构: 条目字段 + product 展示信息 */

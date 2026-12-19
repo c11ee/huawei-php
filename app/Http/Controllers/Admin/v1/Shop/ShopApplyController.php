@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Shop\ShopApply;
+use App\Traits\RecordsOperationLog;
 use Illuminate\Http\Request;
 
 class ShopApplyController extends Controller
 {
+    use RecordsOperationLog;
     /** 店铺申请列表 */
     public function index(Request $request)
     {
@@ -117,14 +119,39 @@ class ShopApplyController extends Controller
             return ApiResponse::error('申请不存在');
         }
 
-        $shopApply->update([
-            'status'       => $validated['status'],
-            'audit_remark' => $validated['audit_remark'] ?? '',
-            'auditor_id'   => $request->user()->id,
-            'audited_at'   => now(),
-        ]);
+        $this->transactionWithLog([
+            'module'      => 'shop',
+            'action'      => 'audit',
+            'target_type' => 'shop_apply',
+            'target_id'   => $shopApply->id,
+            'target_name' => $shopApply->shop_name ?? '',
+            'description' => (int) $validated['status'] === 1 ? '审核通过店铺申请' : '驳回店铺申请',
+        ], function () use ($shopApply, $validated, $request) {
+            // 只记录审核相关字段，避免把加密证件信息写入日志
+            $oldValues = [
+                'status'       => (int) $shopApply->status,
+                'audit_remark' => $shopApply->audit_remark ?? '',
+                'auditor_id'   => $shopApply->auditor_id,
+            ];
 
-        $shopApply->save();
+            $shopApply->update([
+                'status'       => $validated['status'],
+                'audit_remark' => $validated['audit_remark'] ?? '',
+                'auditor_id'   => $request->user()->id,
+                'audited_at'   => now(),
+            ]);
+
+            $shopApply->save();
+
+            return [[
+                'old_values' => $oldValues,
+                'new_values' => [
+                    'status'       => (int) $shopApply->status,
+                    'audit_remark' => $shopApply->audit_remark ?? '',
+                    'auditor_id'   => $shopApply->auditor_id,
+                ],
+            ]];
+        });
 
         return ApiResponse::success($shopApply);
     }

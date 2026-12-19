@@ -37,7 +37,18 @@ class OperationLogService
         'secret',
         'private_key',
         'id_card',
+        'id_card_no',
+        'id_card_no_hash',
+        'credit_code',
+        'subject_code',
         'bank_card',
+        // 体积过大的业务字段不进入日志：详情 HTML、规格 JSON、购物车快照、SKU 规格明细
+        'detail_html',
+        'mobile_detail_html',
+        'spec_json',
+        'snapshot_json',
+        'sku_specs',
+        'sku_spec',
     ];
 
     /**
@@ -46,9 +57,13 @@ class OperationLogService
     protected const MASKED_FIELDS = [
         'mobile',
         'phone',
+        'contact_phone',
         'email',
         'bank_account',
     ];
+
+    /** 单字段字符串最大长度，超出部分截断，避免日志体积失控 */
+    protected const MAX_STRING_LENGTH = 500;
 
     /** 创建操作日志 */
     public function record(array $data): OperationLog
@@ -56,6 +71,19 @@ class OperationLogService
         $request = app()->bound('request') ? request() : null;
 
         $operator = $this->resolveOperator($request);
+
+        // 允许调用方显式传入操作人信息，用于登录等尚未建立认证上下文、但能确定操作人的场景
+        if (array_key_exists('operator_id', $data)
+            || array_key_exists('operator_type', $data)
+            || array_key_exists('operator_name', $data)
+        ) {
+            $operator = [
+                'id'      => $data['operator_id'] ?? $operator['id'],
+                'type'    => $data['operator_type'] ?? $operator['type'],
+                'name'    => $data['operator_name'] ?? $operator['name'],
+                'shop_id' => $data['shop_id'] ?? $operator['shop_id'],
+            ];
+        }
 
         $diff = $this->buildDiff(
             $data['old_values'] ?? [],
@@ -202,6 +230,9 @@ class OperationLogService
                 && is_string($value)
             ) {
                 $value = $this->maskValue($field, $value);
+            } elseif (is_string($value) && mb_strlen($value) > self::MAX_STRING_LENGTH) {
+                // 超长字符串统一截断，避免大段文案/HTML 写入日志
+                $value = Str::limit($value, self::MAX_STRING_LENGTH, '...(已截断)');
             }
 
             $result[$key] = $value;
@@ -213,7 +244,7 @@ class OperationLogService
     /** 脱敏处理 */
     protected function maskValue(string $field, string $value): string
     {
-        if ($field === 'mobile' || $field === 'phone') {
+        if ($field === 'mobile' || $field === 'phone' || $field === 'contact_phone') {
             return strlen($value) >= 7
                 ? substr($value, 0, 3) . '****' . substr($value, -4)
                 : '****';
@@ -255,6 +286,8 @@ class OperationLogService
                 'created_at',
                 'updated_at',
                 'deleted_at',
+                'created_at_ts',
+                'updated_at_ts',
             ], true)) {
                 continue;
             }
@@ -280,7 +313,9 @@ class OperationLogService
                 'id',
                 'created_at',
                 'updated_at',
-                'deleted_at'
+                'deleted_at',
+                'created_at_ts',
+                'updated_at_ts',
             ], true)) {
                 continue;
             }

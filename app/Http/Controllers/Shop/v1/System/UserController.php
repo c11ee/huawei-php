@@ -5,13 +5,13 @@ namespace App\Http\Controllers\Shop\v1\System;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use App\Models\Shop\ShopAdmin;
-use App\Traits\BatchOperationTrait;
+use App\Traits\RecordsOperationLog;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
-    use BatchOperationTrait;
+    use RecordsOperationLog;
 
     /** 
      * 员工列表, 不包含主账号
@@ -43,7 +43,23 @@ class UserController extends Controller
     public function store(Request $request)
     {
         $data = $this->validateData($request);
-        ShopAdmin::create($data);
+
+        $this->transactionWithLog([
+            'module'      => 'user',
+            'action'      => 'create',
+            'target_type' => 'shop_admin',
+            'target_name' => $data['username'],
+            'description' => '添加员工',
+        ], function () use ($data) {
+            $shopAdmin = ShopAdmin::create($data);
+            $shopAdmin->refresh();
+
+            return [[
+                'target_id'  => $shopAdmin->id,
+                'new_values' => $this->shopUserSnapshot($shopAdmin),
+            ]];
+        });
+
         return ApiResponse::success([]);
     }
 
@@ -58,8 +74,24 @@ class UserController extends Controller
             return ApiResponse::error('员工不存在');
         }
 
-        $shopAdmin->fill($data);
-        $shopAdmin->save();
+        $this->transactionWithLog([
+            'module'      => 'user',
+            'action'      => 'update',
+            'target_type' => 'shop_admin',
+            'target_id'   => $shopAdmin->id,
+            'target_name' => $shopAdmin->username ?? '',
+            'description' => '更新员工',
+        ], function () use ($shopAdmin, $data) {
+            $oldValues = $this->shopUserSnapshot($shopAdmin);
+
+            $shopAdmin->fill($data);
+            $shopAdmin->save();
+
+            return [[
+                'old_values' => $oldValues,
+                'new_values' => $this->shopUserSnapshot($shopAdmin),
+            ]];
+        });
 
         return ApiResponse::success([]);
     }
@@ -77,7 +109,22 @@ class UserController extends Controller
             return ApiResponse::error('员工不存在');
         }
 
-        $shopAdmin->delete();
+        $this->transactionWithLog([
+            'module'      => 'user',
+            'action'      => 'destroy',
+            'target_type' => 'shop_admin',
+            'target_id'   => $shopAdmin->id,
+            'target_name' => $shopAdmin->username ?? '',
+            'description' => '删除员工',
+        ], function () use ($shopAdmin) {
+            $oldValues = $this->shopUserSnapshot($shopAdmin);
+            $shopAdmin->delete();
+
+            return [[
+                'old_values' => $oldValues,
+                'new_values' => [],
+            ]];
+        });
 
         return ApiResponse::success([]);
     }
@@ -87,7 +134,76 @@ class UserController extends Controller
      */
     public function updateStatus(Request $request)
     {
-        return $this->batchUpdateStatus($request, ShopAdmin::class);
+        $request->validate([
+            'ids' => 'required|string',
+            'status' => 'required|integer',
+        ], [
+            'ids.required' => 'ID不能为空',
+            'status.required' => '状态不能为空',
+            'status.integer' => '状态必须为整数',
+        ]);
+
+        $ids = $this->parseIds($request->ids);
+        if ($ids === []) {
+            return ApiResponse::error('参数错误');
+        }
+
+        $data = ['status' => (int) $request->status];
+
+        $updated = 0;
+
+        $this->transactionWithLog([
+            'module'      => 'user',
+            'action'      => 'updateStatus',
+            'target_type' => 'shop_admin',
+            'target_name' => implode(',', $ids),
+            'description' => '更新员工状态',
+        ], function () use ($ids, $data, &$updated) {
+            // 更新前记录每条旧状态，用于生成变更前后差异
+            $oldStatusMap = ShopAdmin::whereIn('id', $ids)->pluck('status', 'id')->all();
+            $updated = ShopAdmin::whereIn('id', $ids)->update($data);
+
+            if ($updated === 0) {
+                return [];
+            }
+
+            $logs = [];
+            $shopAdmins = ShopAdmin::whereIn('id', $ids)->get();
+            foreach ($shopAdmins as $shopAdmin) {
+                if (!array_key_exists($shopAdmin->id, $oldStatusMap)) {
+                    continue;
+                }
+
+                $logs[] = [
+                    'target_id'   => $shopAdmin->id,
+                    'target_name' => $shopAdmin->username ?? '',
+                    'old_values'  => ['status' => (int) $oldStatusMap[$shopAdmin->id]],
+                    'new_values'  => ['status' => (int) $shopAdmin->status],
+                ];
+            }
+
+            return $logs;
+        });
+
+        if ($updated === 0) {
+            return ApiResponse::error('更新失败');
+        }
+
+        return ApiResponse::success([], '更新成功');
+    }
+
+    /**
+     * 员工日志快照（不包含密码）
+     */
+    private function shopUserSnapshot(ShopAdmin $shopAdmin): array
+    {
+        return [
+            'parent_id'     => $shopAdmin->parent_id,
+            'username'      => $shopAdmin->username,
+            'contact_phone' => $shopAdmin->contact_phone,
+            'role_id'       => $shopAdmin->role_id,
+            'status'        => (int) $shopAdmin->status,
+        ];
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\v1\Attachment;
 
 use App\Http\Controllers\Controller;
+use App\Traits\RecordsOperationLog;
 use App\Traits\RecycleFolderTrait;
 use App\Http\Responses\ApiResponse;
 use App\Models\Attachment\Attachment;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\Storage;
 
 class AttachmentController extends Controller
 {
-    use RecycleFolderTrait;
+    use RecycleFolderTrait, RecordsOperationLog;
 
 
     /**
@@ -70,8 +71,30 @@ class AttachmentController extends Controller
             return ApiResponse::error('请选择要操作的附件');
         }
 
-        Attachment::whereIn('id', $attachment_ids)
-            ->update(['folder_id' => $folder_id]);
+        $this->transactionWithLog([
+            'module'      => 'attachment',
+            'action'      => 'update',
+            'target_type' => 'attachment',
+            'target_name' => implode(',', $attachment_ids),
+            'description' => '移动附件',
+        ], function () use ($attachment_ids, $folder_id) {
+            $attachments = Attachment::whereIn('id', $attachment_ids)->get();
+            $logs = [];
+
+            foreach ($attachments as $attachment) {
+                $logs[] = [
+                    'target_id'   => $attachment->id,
+                    'target_name' => $attachment->original_name ?? '',
+                    'old_values'  => ['folder_id' => (int) $attachment->folder_id],
+                    'new_values'  => ['folder_id' => (int) $folder_id],
+                ];
+            }
+
+            Attachment::whereIn('id', $attachment_ids)
+                ->update(['folder_id' => $folder_id]);
+
+            return $logs;
+        });
 
         return ApiResponse::success([], '操作成功');
     }
@@ -106,19 +129,34 @@ class AttachmentController extends Controller
             // $fileUrl = Storage::url($filePath);
             $fileUrl = asset('storage/' . $filePath);
 
-            // 保存到数据库
-            $attachment = Attachment::create([
-                'user_id'       => (int) $request->input('user_id', 0),
-                'folder_id'     => (int) $request->input('folder_id', 0),
-                'source'        => $request->input('source', 'admin'),
-                'original_name' => $file->getClientOriginalName(),
-                'file_path'     => $filePath,
-                'file_url'      => $fileUrl,
-                'extension'     => $file->getClientOriginalExtension(),
-                'file_size'     => $file->getSize(),
-                'mime_type'     => $file->getClientMimeType(),
-                'recycle'       => 0,
-            ]);
+            // 保存到数据库并记录操作日志
+            $attachment = null;
+
+            $this->transactionWithLog([
+                'module'      => 'attachment',
+                'action'      => 'create',
+                'target_type' => 'attachment',
+                'target_name' => $file->getClientOriginalName(),
+                'description' => '上传附件',
+            ], function () use ($request, $file, $filePath, $fileUrl, &$attachment) {
+                $attachment = Attachment::create([
+                    'user_id'       => (int) $request->input('user_id', 0),
+                    'folder_id'     => (int) $request->input('folder_id', 0),
+                    'source'        => $request->input('source', 'admin'),
+                    'original_name' => $file->getClientOriginalName(),
+                    'file_path'     => $filePath,
+                    'file_url'      => $fileUrl,
+                    'extension'     => $file->getClientOriginalExtension(),
+                    'file_size'     => $file->getSize(),
+                    'mime_type'     => $file->getClientMimeType(),
+                    'recycle'       => 0,
+                ]);
+
+                return [[
+                    'target_id'  => $attachment->id,
+                    'new_values' => $this->attachmentSnapshot($attachment),
+                ]];
+            });
 
             return ApiResponse::success($attachment);
             // return ApiResponse::success(array_merge($attachment->toArray(), [
@@ -147,33 +185,93 @@ class AttachmentController extends Controller
             return ApiResponse::error('参数错误');
         }
 
-        if ($isRecycle) {
-            // 附件移入回收站(保留记录和物理文件)
+        $this->transactionWithLog([
+            'module'      => 'attachment',
+            'action'      => $isRecycle ? 'update' : 'destroy',
+            'target_type' => 'attachment',
+            'target_name' => implode(',', array_merge($attachment_ids, $folderIds)),
+            'description' => $isRecycle ? '移入回收站' : '永久删除附件/文件夹',
+        ], function () use ($attachment_ids, $folderIds, $isRecycle) {
+            $logs = [];
+
+            // 记录附件日志
             if ($attachment_ids !== []) {
-                Attachment::whereIn('id', $attachment_ids)->update(['recycle' => 1]);
+                $attachments = Attachment::whereIn('id', $attachment_ids)->get();
+                foreach ($attachments as $attachment) {
+                    if ($isRecycle) {
+                        $logs[] = [
+                            'target_type' => 'attachment',
+                            'target_id'   => $attachment->id,
+                            'target_name' => $attachment->original_name ?? '',
+                            'old_values'  => ['recycle' => (int) $attachment->recycle],
+                            'new_values'  => ['recycle' => 1],
+                        ];
+                    } else {
+                        $logs[] = [
+                            'target_type' => 'attachment',
+                            'target_id'   => $attachment->id,
+                            'target_name' => $attachment->original_name ?? '',
+                            'old_values'  => $this->attachmentSnapshot($attachment),
+                            'new_values'  => [],
+                        ];
+                    }
+                }
             }
-            // 文件夹及其内部文件移入回收站
+
+            // 记录文件夹日志（仅顶层被选中的文件夹）
             if ($folderIds !== []) {
-                $this->moveFoldersToRecycle($folderIds);
+                $folders = Folder::whereIn('id', $folderIds)->get();
+                foreach ($folders as $folder) {
+                    if ($isRecycle) {
+                        $logs[] = [
+                            'target_type' => 'folder',
+                            'target_id'   => $folder->id,
+                            'target_name' => $folder->name ?? '',
+                            'old_values'  => ['recycle' => (int) $folder->recycle],
+                            'new_values'  => ['recycle' => 1],
+                        ];
+                    } else {
+                        $logs[] = [
+                            'target_type' => 'folder',
+                            'target_id'   => $folder->id,
+                            'target_name' => $folder->name ?? '',
+                            'old_values'  => $this->folderLogSnapshot($folder),
+                            'new_values'  => [],
+                        ];
+                    }
+                }
             }
 
-            return ApiResponse::success([], '已移入回收站');
-        }
+            if ($isRecycle) {
+                // 附件移入回收站(保留记录和物理文件)
+                if ($attachment_ids !== []) {
+                    Attachment::whereIn('id', $attachment_ids)->update(['recycle' => 1]);
+                }
+                // 文件夹及其内部文件移入回收站
+                if ($folderIds !== []) {
+                    $this->moveFoldersToRecycle($folderIds);
+                }
 
-        // 永久删除附件:先删物理文件,再删数据库记录
-        if ($attachment_ids !== []) {
-            $attachments = Attachment::whereIn('id', $attachment_ids)->get();
-            foreach ($attachments as $attachment) {
-                Storage::disk('public')->delete($attachment->file_path);
+                return $logs;
             }
-            Attachment::destroy($attachment_ids);
-        }
-        // 永久删除文件夹及其内部文件
-        if ($folderIds !== []) {
-            $this->permanentlyDeleteFolders($folderIds);
-        }
 
-        return ApiResponse::success([], '删除成功');
+            // 永久删除附件:先删物理文件,再删数据库记录
+            if ($attachment_ids !== []) {
+                $attachments = Attachment::whereIn('id', $attachment_ids)->get();
+                foreach ($attachments as $attachment) {
+                    Storage::disk('public')->delete($attachment->file_path);
+                }
+                Attachment::destroy($attachment_ids);
+            }
+            // 永久删除文件夹及其内部文件
+            if ($folderIds !== []) {
+                $this->permanentlyDeleteFolders($folderIds);
+            }
+
+            return $logs;
+        });
+
+        return ApiResponse::success([], $isRecycle ? '已移入回收站' : '删除成功');
     }
 
     /**
@@ -191,15 +289,68 @@ class AttachmentController extends Controller
             return ApiResponse::error('参数错误');
         }
 
-        // 还原附件
-        if ($attachmentIds !== []) {
-            Attachment::whereIn('id', $attachmentIds)->update(['recycle' => 0]);
-        }
-        // 还原文件夹及其内部文件
-        if ($folderIds !== []) {
-            $this->restoreFolders($folderIds);
-        }
+        $this->transactionWithLog([
+            'module'      => 'attachment',
+            'action'      => 'restore',
+            'target_type' => 'attachment',
+            'target_name' => implode(',', array_merge($attachmentIds, $folderIds)),
+            'description' => '从回收站还原附件/文件夹',
+        ], function () use ($attachmentIds, $folderIds) {
+            $logs = [];
+
+            if ($attachmentIds !== []) {
+                $attachments = Attachment::whereIn('id', $attachmentIds)->get();
+                foreach ($attachments as $attachment) {
+                    $logs[] = [
+                        'target_type' => 'attachment',
+                        'target_id'   => $attachment->id,
+                        'target_name' => $attachment->original_name ?? '',
+                        'old_values'  => ['recycle' => (int) $attachment->recycle],
+                        'new_values'  => ['recycle' => 0],
+                    ];
+                }
+            }
+
+            if ($folderIds !== []) {
+                $folders = Folder::whereIn('id', $folderIds)->get();
+                foreach ($folders as $folder) {
+                    $logs[] = [
+                        'target_type' => 'folder',
+                        'target_id'   => $folder->id,
+                        'target_name' => $folder->name ?? '',
+                        'old_values'  => ['recycle' => (int) $folder->recycle],
+                        'new_values'  => ['recycle' => 0],
+                    ];
+                }
+            }
+
+            // 还原附件
+            if ($attachmentIds !== []) {
+                Attachment::whereIn('id', $attachmentIds)->update(['recycle' => 0]);
+            }
+            // 还原文件夹及其内部文件
+            if ($folderIds !== []) {
+                $this->restoreFolders($folderIds);
+            }
+
+            return $logs;
+        });
 
         return ApiResponse::success([], '还原成功');
+    }
+
+    /**
+     * 附件日志快照
+     */
+    private function attachmentSnapshot(Attachment $attachment): array
+    {
+        return [
+            'original_name' => $attachment->original_name,
+            'folder_id'     => (int) $attachment->folder_id,
+            'extension'     => $attachment->extension,
+            'file_size'     => (int) $attachment->file_size,
+            'mime_type'     => $attachment->mime_type,
+            'file_url'      => $attachment->file_url,
+        ];
     }
 }

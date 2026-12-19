@@ -7,6 +7,7 @@ use App\Http\Requests\PermissionRequest;
 use App\Http\Resources\PermissionResource;
 use App\Http\Responses\ApiResponse;
 use App\Traits\ModelDeleteTrait;
+use App\Traits\RecordsOperationLog;
 use App\Traits\TreeTrait;
 use Illuminate\Http\Request;
 use Spatie\Permission\Guard;
@@ -14,7 +15,7 @@ use Spatie\Permission\Models\Permission;
 
 class PermissionController extends Controller
 {
-    use  TreeTrait, ModelDeleteTrait;
+    use TreeTrait, ModelDeleteTrait, RecordsOperationLog;
 
     /** 系统端 guard_name，系统端管理员可查看并维护全部权限 */
     private const SYSTEM_GUARD = 'sanctum';
@@ -46,7 +47,23 @@ class PermissionController extends Controller
      */
     public function store(PermissionRequest $request)
     {
-        $permission = Permission::create($this->toModelData($request->validated(), $request));
+        $permission = null;
+
+        $this->transactionWithLog([
+            'module'      => 'permissions',
+            'action'      => 'create',
+            'target_type' => 'permission',
+            'description' => '添加权限',
+        ], function () use ($request, &$permission) {
+            $permission = Permission::create($this->toModelData($request->validated(), $request));
+
+            return [[
+                'target_id'   => $permission->id,
+                'target_name' => $permission->label ?: $permission->name,
+                'new_values'  => $this->permissionSnapshot($permission),
+            ]];
+        });
+
         return ApiResponse::success(new PermissionResource($permission), '添加成功');
     }
 
@@ -59,7 +76,26 @@ class PermissionController extends Controller
         if (!$permission) {
             return ApiResponse::error("数据不存在");
         }
-        $permission->update($this->toModelData($request->validated(), $request));
+
+        $this->transactionWithLog([
+            'module'      => 'permissions',
+            'action'      => 'update',
+            'target_type' => 'permission',
+            'target_id'   => $permission->id,
+            'target_name' => $permission->label ?: $permission->name,
+            'description' => '更新权限',
+        ], function () use ($permission, $request) {
+            // 更新前先记录旧数据快照
+            $oldValues = $this->permissionSnapshot($permission);
+
+            $permission->update($this->toModelData($request->validated(), $request));
+
+            return [[
+                'old_values' => $oldValues,
+                'new_values' => $this->permissionSnapshot($permission),
+            ]];
+        });
+
         return ApiResponse::success(new PermissionResource($permission), '更新成功');
     }
 
@@ -80,8 +116,48 @@ class PermissionController extends Controller
 
         $idsToDelete = $this->collectIdsWithDescendants(Permission::class, $ids);
 
-        Permission::destroy($idsToDelete);
+        $this->transactionWithLog([
+            'module'      => 'permissions',
+            'action'      => 'destroy',
+            'target_type' => 'permission',
+            'description' => '删除权限',
+        ], function () use ($idsToDelete) {
+            $permissions = Permission::whereIn('id', $idsToDelete)->get();
+            $logs = [];
+
+            foreach ($permissions as $permission) {
+                $logs[] = [
+                    'target_id'   => $permission->id,
+                    'target_name' => $permission->label ?: $permission->name,
+                    'old_values'  => $this->permissionSnapshot($permission),
+                    'new_values'  => [],
+                ];
+            }
+
+            Permission::destroy($idsToDelete);
+
+            return $logs;
+        });
+
         return ApiResponse::success([], '删除成功');
+    }
+
+    /**
+     * 权限日志快照（只保留权限配置核心字段）
+     */
+    private function permissionSnapshot(Permission $permission): array
+    {
+        return [
+            'name'        => $permission->name,
+            'label'       => $permission->label,
+            'path'        => $permission->path,
+            'icon'        => $permission->icon,
+            'type'        => $permission->type,
+            'guard_name'  => $permission->guard_name,
+            'sort'        => $permission->sort,
+            'remark'      => $permission->remark,
+            'parent_id'   => $permission->parent_id,
+        ];
     }
 
     /**

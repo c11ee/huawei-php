@@ -7,12 +7,12 @@ use App\Http\Resources\UserResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Shop\ShopAdmin;
 use App\Models\Shop\ShopApply;
-use App\Traits\BatchOperationTrait;
+use App\Traits\RecordsOperationLog;
 use Illuminate\Http\Request;
 
 class ShopAdminController extends Controller
 {
-    use BatchOperationTrait;
+    use RecordsOperationLog;
 
     /** 店铺账号列表：主账号分页，子账号挂在主账号的 children 下 */
     public function index(Request $request)
@@ -99,7 +99,24 @@ class ShopAdminController extends Controller
             'contact_phone' => 'required|string|max:20|unique:shop_admin,contact_phone',
         ]);
 
-        $shopAdmin = ShopAdmin::create($validated);
+        $shopAdmin = null;
+
+        $this->transactionWithLog([
+            'module'      => 'shop',
+            'action'      => 'create',
+            'target_type' => 'shop_admin',
+            'target_name' => $validated['username'],
+            'description' => '添加店铺子账号',
+        ], function () use ($validated, &$shopAdmin) {
+            $shopAdmin = ShopAdmin::create($validated);
+            $shopAdmin->refresh();
+
+            return [[
+                'target_id'  => $shopAdmin->id,
+                'new_values' => $this->shopAdminSnapshot($shopAdmin),
+            ]];
+        });
+
         return ApiResponse::success($shopAdmin);
     }
 
@@ -108,6 +125,74 @@ class ShopAdminController extends Controller
      */
     public function updateStatus(Request $request)
     {
-        return $this->batchUpdateStatus($request, ShopAdmin::class);
+        $request->validate([
+            'ids' => 'required|string',
+            'status' => 'required|integer',
+        ], [
+            'ids.required' => 'ID不能为空',
+            'status.required' => '状态不能为空',
+            'status.integer' => '状态必须为整数',
+        ]);
+
+        $ids = $this->parseIds($request->ids);
+        if ($ids === []) {
+            return ApiResponse::error('参数错误');
+        }
+
+        $data = ['status' => (int) $request->status];
+
+        $updated = 0;
+
+        $this->transactionWithLog([
+            'module'      => 'shop',
+            'action'      => 'updateStatus',
+            'target_type' => 'shop_admin',
+            'target_name' => implode(',', $ids),
+            'description' => '更新店铺账号状态',
+        ], function () use ($ids, $data, &$updated) {
+            // 更新前记录每条旧状态，用于生成变更前后差异
+            $oldStatusMap = ShopAdmin::whereIn('id', $ids)->pluck('status', 'id')->all();
+            $updated = ShopAdmin::whereIn('id', $ids)->update($data);
+
+            if ($updated === 0) {
+                return [];
+            }
+
+            $logs = [];
+            $shopAdmins = ShopAdmin::whereIn('id', $ids)->get();
+            foreach ($shopAdmins as $shopAdmin) {
+                if (!array_key_exists($shopAdmin->id, $oldStatusMap)) {
+                    continue;
+                }
+
+                $logs[] = [
+                    'target_id'   => $shopAdmin->id,
+                    'target_name' => $shopAdmin->username ?? '',
+                    'old_values'  => ['status' => (int) $oldStatusMap[$shopAdmin->id]],
+                    'new_values'  => ['status' => (int) $shopAdmin->status],
+                ];
+            }
+
+            return $logs;
+        });
+
+        if ($updated === 0) {
+            return ApiResponse::error('更新失败');
+        }
+
+        return ApiResponse::success([], '更新成功');
+    }
+
+    /**
+     * 店铺账号日志快照（不包含密码）
+     */
+    private function shopAdminSnapshot(ShopAdmin $shopAdmin): array
+    {
+        return [
+            'parent_id'     => $shopAdmin->parent_id,
+            'username'      => $shopAdmin->username,
+            'contact_phone' => $shopAdmin->contact_phone,
+            'status'        => (int) $shopAdmin->status,
+        ];
     }
 }

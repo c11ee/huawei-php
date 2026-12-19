@@ -13,14 +13,14 @@ use App\Models\Product\ProductSpecValue;
 use App\Models\Product\ProductSpu;
 use App\Models\Product\ProductSpuCategory;
 use App\Services\ProductService;
-use App\Traits\BatchOperationTrait;
 use App\Traits\OperatorResourceTrait;
+use App\Traits\RecordsOperationLog;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ProductController extends Controller
 {
-    use OperatorResourceTrait, BatchOperationTrait;
+    use OperatorResourceTrait, RecordsOperationLog;
 
     protected ProductService $productService;
 
@@ -96,7 +96,20 @@ class ProductController extends Controller
      */
     public function store(ProductRequest $request)
     {
-        $this->productService->saveProduct($request->validated());
+        $this->transactionWithLog([
+            'module'      => 'product',
+            'action'      => 'create',
+            'target_type' => 'product_spu',
+            'description' => '添加商品',
+        ], function () use ($request) {
+            $spu = $this->productService->saveProduct($request->validated());
+
+            return [[
+                'target_id'   => $spu->id,
+                'target_name' => $spu->product_name,
+                'new_values'  => $this->productSnapshot($spu),
+            ]];
+        });
 
         return ApiResponse::success([]);
     }
@@ -106,7 +119,26 @@ class ProductController extends Controller
      */
     public function update(ProductRequest $request, string $id)
     {
-        $this->productService->saveProduct($request->validated(), $id);
+        // 更新前查询旧商品，用于生成变更前快照
+        $oldProduct = ProductSpu::with(['categories', 'detail', 'specs.values', 'skus'])->find($id);
+
+        $this->transactionWithLog([
+            'module'      => 'product',
+            'action'      => 'update',
+            'target_type' => 'product_spu',
+            'target_id'   => $id,
+            'target_name' => $oldProduct?->product_name ?? '',
+            'description' => '更新商品',
+        ], function () use ($request, $id, $oldProduct) {
+            $oldValues = $oldProduct ? $this->productSnapshot($oldProduct) : [];
+            $spu = $this->productService->saveProduct($request->validated(), $id);
+
+            return [[
+                'target_name' => $spu->product_name,
+                'old_values'  => $oldValues,
+                'new_values'  => $this->productSnapshot($spu),
+            ]];
+        });
 
         return ApiResponse::success([]);
     }
@@ -130,9 +162,28 @@ class ProductController extends Controller
         }
 
         $uniqueIds = array_values(array_unique($ids));
-        if ($forceDelete) {
-            // 彻底删除
-            DB::transaction(function () use ($uniqueIds) {
+
+        // 删除前查询商品，用于记录删除快照
+        $this->transactionWithLog([
+            'module'      => 'product',
+            'action'      => 'destroy',
+            'target_type' => 'product_spu',
+            'description' => $forceDelete ? '彻底删除商品' : '删除商品（移入回收站）',
+        ], function () use ($uniqueIds, $forceDelete) {
+            $products = ProductSpu::withTrashed()->whereIn('id', $uniqueIds)->get();
+            $logs = [];
+
+            foreach ($products as $product) {
+                $logs[] = [
+                    'target_id'   => $product->id,
+                    'target_name' => $product->product_name ?? '',
+                    'old_values'  => $this->productBaseSnapshot($product),
+                    'new_values'  => [],
+                ];
+            }
+
+            if ($forceDelete) {
+                // 彻底删除
                 ProductSpu::whereIn('id', $uniqueIds)->forceDelete();
 
                 // 删除关联
@@ -142,12 +193,14 @@ class ProductController extends Controller
                 ProductSpec::whereIn('spu_id', $uniqueIds)->delete();
                 ProductSpecValue::whereIn('spu_id', $uniqueIds)->delete();
                 ProductSpuCategory::whereIn('spu_id', $uniqueIds)->delete();
-            });
-        } else {
-            // 软删除：先把状态改为下架(2)，再执行软删除（写入 deleted_at）
-            ProductSpu::whereIn('id', $uniqueIds)->update(['status' => 2]);
-            ProductSpu::whereIn('id', $uniqueIds)->delete();
-        }
+            } else {
+                // 软删除：先把状态改为下架(2)，再执行软删除（写入 deleted_at）
+                ProductSpu::whereIn('id', $uniqueIds)->update(['status' => 2]);
+                ProductSpu::whereIn('id', $uniqueIds)->delete();
+            }
+
+            return $logs;
+        });
 
         return ApiResponse::success([], '删除成功');
     }
@@ -168,7 +221,35 @@ class ProductController extends Controller
             return ApiResponse::error('参数错误');
         }
 
-        ProductSpu::withTrashed()->whereIn('id', $ids)->restore();
+        $this->transactionWithLog([
+            'module'      => 'product',
+            'action'      => 'restore',
+            'target_type' => 'product_spu',
+            'target_name' => implode(',', $ids),
+            'description' => '恢复商品',
+        ], function () use ($ids) {
+            $products = ProductSpu::withTrashed()->whereIn('id', $ids)->get();
+            $logs = [];
+
+            foreach ($products as $product) {
+                $logs[] = [
+                    'target_id'   => $product->id,
+                    'target_name' => $product->product_name ?? '',
+                    'old_values'  => [
+                        'deleted_at' => $product->deleted_at?->format('Y-m-d H:i:s'),
+                        'status'     => (int) $product->status,
+                    ],
+                    'new_values'  => [
+                        'deleted_at' => null,
+                        'status'     => (int) $product->status,
+                    ],
+                ];
+            }
+
+            ProductSpu::withTrashed()->whereIn('id', $ids)->restore();
+
+            return $logs;
+        });
 
         return ApiResponse::success([], '恢复成功');
     }
@@ -186,7 +267,66 @@ class ProductController extends Controller
      */
     public function updateStatus(Request $request)
     {
-        return $this->batchUpdateStatus($request, ProductSpu::class);
+        $request->validate([
+            'ids' => 'required|string',
+            'status' => 'required|integer',
+        ], [
+            'ids.required' => 'ID不能为空',
+            'status.required' => '状态不能为空',
+            'status.integer' => '状态必须为整数',
+        ]);
+
+        $ids = $this->parseIds($request->ids);
+        if ($ids === []) {
+            return ApiResponse::error('参数错误');
+        }
+
+        $data = ['status' => (int) $request->status];
+        // 仅当表存在 updated_by 字段时才写入
+        if (Schema::hasColumn((new ProductSpu)->getTable(), 'updated_by')) {
+            $data['updated_by'] = $request->user()->id;
+        }
+
+        $updated = 0;
+
+        $this->transactionWithLog([
+            'module'      => 'product',
+            'action'      => 'updateStatus',
+            'target_type' => 'product_spu',
+            'target_name' => implode(',', $ids),
+            'description' => '更新商品状态',
+        ], function () use ($ids, $data, &$updated) {
+            // 更新前记录每条旧状态，用于生成变更前后差异
+            $oldStatusMap = ProductSpu::whereIn('id', $ids)->pluck('status', 'id')->all();
+            $updated = ProductSpu::whereIn('id', $ids)->update($data);
+
+            if ($updated === 0) {
+                return [];
+            }
+
+            $logs = [];
+            $products = ProductSpu::whereIn('id', $ids)->get();
+            foreach ($products as $product) {
+                if (!array_key_exists($product->id, $oldStatusMap)) {
+                    continue;
+                }
+
+                $logs[] = [
+                    'target_id'   => $product->id,
+                    'target_name' => $product->product_name ?? '',
+                    'old_values'  => ['status' => (int) $oldStatusMap[$product->id]],
+                    'new_values'  => ['status' => (int) $product->status],
+                ];
+            }
+
+            return $logs;
+        });
+
+        if ($updated === 0) {
+            return ApiResponse::error('更新失败');
+        }
+
+        return ApiResponse::success([], '更新成功');
     }
 
     /**
@@ -199,17 +339,99 @@ class ProductController extends Controller
         // 判断覆盖还是追加
         $isOverride = $request->input('is_override', 0);
 
-        $products = ProductSpu::whereIn('id', $ids)->get();
-        foreach ($products as $product) {
-            if ($isOverride) {
-                // 覆盖
-                $product->categories()->sync($categoryIds);
-            } else {
-                // 追加 & 去重
-                $product->categories()->syncWithoutDetaching($categoryIds);
+        $categoryIds = array_map('intval', (array) $categoryIds);
+
+        $this->transactionWithLog([
+            'module'      => 'product',
+            'action'      => 'update',
+            'target_type' => 'product_spu',
+            'target_name' => is_array($ids) ? implode(',', $ids) : (string) $ids,
+            'description' => $isOverride ? '批量覆盖商品分类' : '批量追加商品分类',
+        ], function () use ($ids, $categoryIds, $isOverride) {
+            $products = ProductSpu::with('categories')->whereIn('id', (array) $ids)->get();
+            $logs = [];
+
+            foreach ($products as $product) {
+                // 记录变更前分类ID
+                $oldCategoryIds = $product->categories->pluck('id')->map(fn($id) => (int) $id)->values()->all();
+
+                if ($isOverride) {
+                    // 覆盖
+                    $product->categories()->sync($categoryIds);
+                } else {
+                    // 追加 & 去重
+                    $product->categories()->syncWithoutDetaching($categoryIds);
+                }
+
+                $product->load('categories');
+                $newCategoryIds = $product->categories->pluck('id')->map(fn($id) => (int) $id)->values()->all();
+
+                $logs[] = [
+                    'target_id'   => $product->id,
+                    'target_name' => $product->product_name ?? '',
+                    'old_values'  => ['category_ids' => $oldCategoryIds],
+                    'new_values'  => ['category_ids' => $newCategoryIds],
+                ];
             }
-        }
+
+            return $logs;
+        });
 
         return ApiResponse::success([], '编辑成功');
+    }
+
+    /**
+     * 商品日志快照：避免写入详情 HTML、规格图片、完整 SKU 数据等高体积内容
+     */
+    private function productSnapshot(ProductSpu $spu): array
+    {
+        $spu->loadMissing(['categories', 'detail', 'specs.values', 'skus']);
+        $skus = $spu->skus;
+
+        return [
+            'product_name'              => $spu->product_name,
+            'product_short_name'        => $spu->product_short_name,
+            'product_description'       => $spu->product_description,
+            'brand_id'                  => (int) $spu->brand_id,
+            'spec_template_id'          => (int) $spu->spec_template_id,
+            'status'                    => (int) $spu->status,
+            'sort'                      => (int) $spu->sort,
+            'video_url'                 => $spu->video_url,
+            'video_cover_url'           => $spu->video_cover_url,
+            // 轮播图只记录数量，不记录图片地址
+            'slider_image_count'        => count((array) $spu->slider_images),
+            'category_ids'              => $spu->categories->pluck('id')->map(fn($id) => (int) $id)->values()->all(),
+            // 详情 HTML 可能非常大，仅记录是否存在及长度
+            'detail_html_length'        => $spu->detail ? mb_strlen((string) $spu->detail->detail_html) : 0,
+            'mobile_detail_html_length' => $spu->detail ? mb_strlen((string) $spu->detail->mobile_detail_html) : 0,
+            // 规格只记录规格项与规格值文本，不记录规格图片
+            'specs' => $spu->specs->map(fn(ProductSpec $spec) => [
+                'name'   => $spec->name,
+                'values' => $spec->values->pluck('value')->values()->all(),
+            ])->values()->all(),
+            // SKU 只记录核心字段，列表最多保留 50 条
+            'sku_count' => $skus->count(),
+            'skus'      => $skus->take(50)->map(fn(ProductSku $sku) => [
+                'name'       => $sku->name,
+                'sale_price' => $sku->sale_price,
+                'stock'      => (int) $sku->stock,
+                'is_default' => (int) $sku->is_default,
+                'status'     => (int) $sku->status,
+            ])->values()->all(),
+        ];
+    }
+
+    /**
+     * 商品基础快照（删除等场景使用，避免加载大量关联）
+     */
+    private function productBaseSnapshot(ProductSpu $spu): array
+    {
+        return [
+            'product_name' => $spu->product_name,
+            'spu_code'     => $spu->spu_code,
+            'status'       => (int) $spu->status,
+            'brand_id'     => (int) $spu->brand_id,
+            'sort'         => (int) $spu->sort,
+        ];
     }
 }

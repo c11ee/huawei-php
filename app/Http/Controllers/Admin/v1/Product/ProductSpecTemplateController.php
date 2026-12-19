@@ -6,12 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Product\ProductSpecTemplate;
-use App\Traits\BatchOperationTrait;
+use App\Traits\RecordsOperationLog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class ProductSpecTemplateController extends Controller
 {
-    use BatchOperationTrait;
+    use RecordsOperationLog;
 
     /**
      * Display a listing of the resource.
@@ -47,7 +48,22 @@ class ProductSpecTemplateController extends Controller
     {
         $data = $this->validateData($request);
         $data['created_by'] = $request->user()->id;
-        ProductSpecTemplate::create($data);
+
+        $this->transactionWithLog([
+            'module'      => 'spec-template',
+            'action'      => 'create',
+            'target_type' => 'product_spec_template',
+            'target_name' => $data['name'],
+            'description' => '添加规格模板',
+        ], function () use ($data) {
+            $template = ProductSpecTemplate::create($data);
+
+            return [[
+                'target_id'  => $template->id,
+                'new_values' => $this->templateSnapshot($template),
+            ]];
+        });
+
         return ApiResponse::success([], '添加成功');
     }
 
@@ -57,17 +73,73 @@ class ProductSpecTemplateController extends Controller
     public function update(Request $request, string $id)
     {
         $data = $this->validateData($request);
-        $brand = ProductSpecTemplate::query()->find($id);
-        $brand->update($data);
+        $template = ProductSpecTemplate::query()->find($id);
+        if (!$template) {
+            return ApiResponse::error('数据不存在');
+        }
+
+        $this->transactionWithLog([
+            'module'      => 'spec-template',
+            'action'      => 'update',
+            'target_type' => 'product_spec_template',
+            'target_id'   => $template->id,
+            'target_name' => $template->name ?? '',
+            'description' => '更新规格模板',
+        ], function () use ($template, $data) {
+            $oldValues = $this->templateSnapshot($template);
+            $template->update($data);
+
+            return [[
+                'old_values' => $oldValues,
+                'new_values' => $this->templateSnapshot($template),
+            ]];
+        });
+
         return ApiResponse::success([], '更新成功');
     }
 
     /**
-     * 删除规格模板（支持逗号分隔批量删除，连同子孙规格模板一并删除）
+     * 删除规格模板（支持逗号分隔批量删除）
      */
     public function destroy(Request $request)
     {
-        return $this->batchDelete($request, ProductSpecTemplate::class);
+        $request->validate([
+            'ids' => 'required|string',
+        ], [
+            'ids.required' => 'ID不能为空',
+        ]);
+
+        $ids = $this->parseIds($request->ids);
+        if ($ids === []) {
+            return ApiResponse::error('参数错误');
+        }
+
+        $this->transactionWithLog([
+            'module'      => 'spec-template',
+            'action'      => 'destroy',
+            'target_type' => 'product_spec_template',
+            'target_name' => implode(',', $ids),
+            'description' => '删除规格模板',
+        ], function () use ($ids) {
+            $templates = ProductSpecTemplate::whereIn('id', $ids)->get();
+            $logs = [];
+
+            foreach ($templates as $template) {
+                // 先取删除前快照，再立即删除
+                $logs[] = [
+                    'target_id'   => $template->id,
+                    'target_name' => $template->name ?? '',
+                    'old_values'  => $this->templateSnapshot($template),
+                    'new_values'  => [],
+                ];
+
+                $template->delete();
+            }
+
+            return $logs;
+        });
+
+        return ApiResponse::success([], '删除成功');
     }
 
     /**
@@ -75,7 +147,79 @@ class ProductSpecTemplateController extends Controller
      */
     public function updateStatus(Request $request)
     {
-        return $this->batchUpdateStatus($request, ProductSpecTemplate::class);
+        $request->validate([
+            'ids' => 'required|string',
+            'status' => 'required|integer',
+        ], [
+            'ids.required' => 'ID不能为空',
+            'status.required' => '状态不能为空',
+            'status.integer' => '状态必须为整数',
+        ]);
+
+        $ids = $this->parseIds($request->ids);
+        if ($ids === []) {
+            return ApiResponse::error('参数错误');
+        }
+
+        $data = ['status' => (int) $request->status];
+        // 仅当表存在 updated_by 字段时才写入
+        if (Schema::hasColumn((new ProductSpecTemplate)->getTable(), 'updated_by')) {
+            $data['updated_by'] = $request->user()->id;
+        }
+
+        $updated = 0;
+
+        $this->transactionWithLog([
+            'module'      => 'spec-template',
+            'action'      => 'updateStatus',
+            'target_type' => 'product_spec_template',
+            'target_name' => implode(',', $ids),
+            'description' => '更新规格模板状态',
+        ], function () use ($ids, $data, &$updated) {
+            // 更新前记录每条旧状态，用于生成变更前后差异
+            $oldStatusMap = ProductSpecTemplate::whereIn('id', $ids)->pluck('status', 'id')->all();
+            $updated = ProductSpecTemplate::whereIn('id', $ids)->update($data);
+
+            if ($updated === 0) {
+                return [];
+            }
+
+            $logs = [];
+            $templates = ProductSpecTemplate::whereIn('id', $ids)->get();
+            foreach ($templates as $template) {
+                if (!array_key_exists($template->id, $oldStatusMap)) {
+                    continue;
+                }
+
+                $logs[] = [
+                    'target_id'   => $template->id,
+                    'target_name' => $template->name ?? '',
+                    'old_values'  => ['status' => (int) $oldStatusMap[$template->id]],
+                    'new_values'  => ['status' => (int) $template->status],
+                ];
+            }
+
+            return $logs;
+        });
+
+        if ($updated === 0) {
+            return ApiResponse::error('更新失败');
+        }
+
+        return ApiResponse::success([], '更新成功');
+    }
+
+    /**
+     * 规格模板日志快照（只记录规格数量，不把 spec_json 完整写入日志）
+     */
+    private function templateSnapshot(ProductSpecTemplate $template): array
+    {
+        return [
+            'name'       => $template->name,
+            'sort'       => (int) $template->sort,
+            'status'     => (int) $template->status,
+            'spec_count' => count($template->spec_json ?? []),
+        ];
     }
 
     /**

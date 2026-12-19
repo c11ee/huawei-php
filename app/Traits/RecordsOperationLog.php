@@ -37,4 +37,20 @@ trait RecordsOperationLog
             throw $e;
         }
     }
+
+    /**
+     * 记录单条操作日志（适用于登录、退出、流程较复杂且自行管理事务的场景）
+     */
+    protected function recordOperationLog(array $data): void
+    {
+        app(OperationLogService::class)->record($data);
+    }
+
+    /**
+     * 记录失败操作日志（供自行管理事务的控制器在 catch 中调用）
+     */
+    protected function recordOperationFail(array $base, Throwable $e, float $startTime): void
+    {
+        app(OperationLogService::class)->recordFail($base, $e, $startTime);
+    }
 }

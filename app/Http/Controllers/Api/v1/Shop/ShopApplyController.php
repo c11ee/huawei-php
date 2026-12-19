@@ -7,6 +7,7 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Shop\Shop;
 use App\Models\Shop\ShopAdmin;
 use App\Models\Shop\ShopApply;
+use App\Traits\RecordsOperationLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,7 @@ use Illuminate\Support\Str;
 
 class ShopApplyController extends Controller
 {
+    use RecordsOperationLog;
     /** 提交申请(新建) */
     public function store(Request $request)
     {
@@ -22,10 +24,27 @@ class ShopApplyController extends Controller
             return ApiResponse::error('提交申请无需传入 id');
         }
 
-        $error = $this->saveApply($request, null);
+        $startTime = microtime(true);
+        $savedApply = null;
+        $base = $this->applyLogBase('create', '提交店铺申请');
+
+        try {
+            $error = $this->saveApply($request, null, $savedApply);
+        } catch (\Throwable $e) {
+            $this->recordOperationFail($base, $e, $startTime);
+            throw $e;
+        }
+
         if ($error) {
             return ApiResponse::error($error);
         }
+
+        $this->recordOperationLog(array_merge($base, [
+            'target_id'   => $savedApply?->id,
+            'target_name' => $savedApply?->shop_name ?? '',
+            'new_values'  => $this->applySnapshot($savedApply),
+            'duration_ms' => (int) round((microtime(true) - $startTime) * 1000),
+        ]));
 
         return ApiResponse::success([]);
     }
@@ -49,7 +68,17 @@ class ShopApplyController extends Controller
             return ApiResponse::error('您没有权限撤销该店铺申请');
         }
 
-        $shopApply->update(['status' => 3]);
+        $this->transactionWithLog($this->applyLogBase('update', '撤销店铺申请'), function () use ($shopApply) {
+            $oldStatus = (int) $shopApply->status;
+            $shopApply->update(['status' => 3]);
+
+            return [[
+                'target_id'   => $shopApply->id,
+                'target_name' => $shopApply->shop_name ?? '',
+                'old_values'  => ['status' => $oldStatus],
+                'new_values'  => ['status' => (int) $shopApply->status],
+            ]];
+        });
 
         return ApiResponse::success();
     }
@@ -61,10 +90,34 @@ class ShopApplyController extends Controller
             'id' => 'required|integer|min:1',
         ]);
 
-        $error = $this->saveApply($request, (int) $validated['id']);
+        // 修改前先查旧申请，用于记录变更前快照
+        $oldApply = ShopApply::where('id', $validated['id'])
+            ->where('user_id', $request->user()->id)
+            ->first();
+        $oldValues = $this->applySnapshot($oldApply);
+
+        $startTime = microtime(true);
+        $savedApply = null;
+        $base = $this->applyLogBase('update', '重新提交店铺申请');
+
+        try {
+            $error = $this->saveApply($request, (int) $validated['id'], $savedApply);
+        } catch (\Throwable $e) {
+            $this->recordOperationFail($base, $e, $startTime);
+            throw $e;
+        }
+
         if ($error) {
             return ApiResponse::error($error);
         }
+
+        $this->recordOperationLog(array_merge($base, [
+            'target_id'   => $savedApply?->id ?? $oldApply?->id,
+            'target_name' => $savedApply?->shop_name ?? $oldApply?->shop_name ?? '',
+            'old_values'  => $oldValues,
+            'new_values'  => $this->applySnapshot($savedApply),
+            'duration_ms' => (int) round((microtime(true) - $startTime) * 1000),
+        ]));
 
         return ApiResponse::success([]);
     }
@@ -158,9 +211,13 @@ class ShopApplyController extends Controller
         ]);
 
         $userId = (int) $request->user()->id;
+        $startTime = microtime(true);
+        $base = $this->applyLogBase('create', '开通店铺');
+        $createdAdmin = null;
+        $createdShop = null;
 
         try {
-            $error = DB::transaction(function () use ($validated, $userId) {
+            $error = DB::transaction(function () use ($validated, $userId, &$createdAdmin, &$createdShop) {
                 // 加锁查询, 避免并发重复开通
                 $shopApply = ShopApply::where('id', $validated['apply_id'])
                     ->where('user_id', $userId)
@@ -198,7 +255,7 @@ class ShopApplyController extends Controller
                     'password'      => bcrypt($validated['password']),
                 ]);
 
-                Shop::create([
+                $shop = Shop::create([
                     'shop_admin_id' => $shopAdmin->id,
                     'subject_type'  => $shopApply->subject_type,
                     'shop_name'     => $shopApply->shop_name,
@@ -210,10 +267,14 @@ class ShopApplyController extends Controller
                     'contact_phone' => $shopApply->contact_phone,
                 ]);
 
+                $createdAdmin = $shopAdmin;
+                $createdShop = $shop;
+
                 return null;
             });
         } catch (\Throwable $e) {
             // 异常必须抛出事务, 否则部分写入会被提交; 这里统一兜底并记录日志
+            $this->recordOperationFail($base, $e, $startTime);
             report($e);
 
             return ApiResponse::error('店铺开通失败，请稍后重试');
@@ -222,6 +283,26 @@ class ShopApplyController extends Controller
         if ($error !== null) {
             return ApiResponse::error($error);
         }
+
+        // 开通成功日志：只记录店铺与账号基础信息，不记录密码、证件号等敏感字段
+        $this->recordOperationLog(array_merge($base, [
+            'target_id'   => $createdShop?->id,
+            'target_name' => $createdShop?->shop_name ?? '',
+            'new_values'  => [
+                'apply_id'            => $createdAdmin?->apply_id,
+                'shop_admin_id'       => $createdShop?->shop_admin_id,
+                'shop_admin_username' => $createdAdmin?->username,
+                'shop_name'           => $createdShop?->shop_name,
+                'subject_type'        => (int) ($createdShop?->subject_type ?? 0),
+                'province_id'         => (int) ($createdShop?->province_id ?? 0),
+                'city_id'             => (int) ($createdShop?->city_id ?? 0),
+                'district_id'         => (int) ($createdShop?->district_id ?? 0),
+                'township_id'         => (int) ($createdShop?->township_id ?? 0),
+                'address'             => $createdShop?->address,
+                'contact_phone'       => $createdShop?->contact_phone,
+            ],
+            'duration_ms' => (int) round((microtime(true) - $startTime) * 1000),
+        ]));
 
         return ApiResponse::success();
     }
@@ -260,7 +341,7 @@ class ShopApplyController extends Controller
      * @param  int|null  $shopApplyId  为 null 表示新建, 否则为驳回/撤销后再次提交的申请 ID
      * @return string|null  错误信息, null 表示成功
      */
-    private function saveApply(Request $request, ?int $shopApplyId): ?string
+    private function saveApply(Request $request, ?int $shopApplyId, ?ShopApply &$savedApply = null): ?string
     {
         $validated = $this->validateData($request);
         $userId = (int) $request->user()->id;
@@ -297,7 +378,8 @@ class ShopApplyController extends Controller
                 $subjectCode,
                 $maxCount,
                 $plainIdCardNo,
-                $plainCreditCode
+                $plainCreditCode,
+                &$savedApply
             ) {
                 if ($shopApplyId !== null) {
                     // 编辑: 必须存在且属于当前用户
@@ -361,11 +443,12 @@ class ShopApplyController extends Controller
                     $data['audited_at'] = null;
                     $data['auditor_id'] = null;
                     $apply->update($data);
+                    $savedApply = $apply;
                 } else {
                     // 单号: SH + 年月日 + 6位随机(共16位), 唯一性由唯一索引保证
                     $data['apply_no'] = 'SH' . now()->format('Ymd') . strtoupper(Str::random(6));
                     $data['user_id'] = $userId;
-                    ShopApply::create($data);
+                    $savedApply = ShopApply::create($data);
                 }
 
                 return null;
@@ -373,5 +456,43 @@ class ShopApplyController extends Controller
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * 店铺申请日志基础字段
+     */
+    private function applyLogBase(string $action, string $description): array
+    {
+        return [
+            'module'      => 'shop',
+            'action'      => $action,
+            'target_type' => 'shop_apply',
+            'description' => $description,
+        ];
+    }
+
+    /**
+     * 店铺申请日志快照（不记录加密证件、身份证号、主体哈希等敏感字段）
+     */
+    private function applySnapshot(?ShopApply $apply): array
+    {
+        if (!$apply) {
+            return [];
+        }
+
+        return [
+            'apply_no'        => $apply->apply_no,
+            'subject_type'    => (int) $apply->subject_type,
+            'shop_name'       => $apply->shop_name,
+            'contact_phone'   => $apply->contact_phone,
+            'province_id'     => (int) $apply->province_id,
+            'city_id'         => (int) $apply->city_id,
+            'district_id'     => (int) $apply->district_id,
+            'township_id'     => (int) $apply->township_id,
+            'address'         => $apply->address,
+            'is_small_amount' => (int) $apply->is_small_amount,
+            'status'          => (int) $apply->status,
+            'audit_remark'    => $apply->audit_remark ?? '',
+        ];
     }
 }

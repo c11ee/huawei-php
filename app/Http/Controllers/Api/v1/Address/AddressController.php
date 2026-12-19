@@ -4,15 +4,17 @@ namespace App\Http\Controllers\Api\v1\Address;
 
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
+use App\Models\Address\AppAddress;
 use App\Models\Address\SysArea;
 use App\Services\Aliyun\AddresspurificationService;
 use App\Services\AmapService;
+use App\Traits\RecordsOperationLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 
 class AddressController extends Controller
 {
+    use RecordsOperationLog;
     /** 经纬度逆地理编码 */
     public function reverseGeocode(Request $request, AmapService $amap)
     {
@@ -152,7 +154,22 @@ class AddressController extends Controller
             return ApiResponse::error('地址不存在', 404);
         }
 
-        $address->delete();
+        $this->transactionWithLog([
+            'module'      => 'address',
+            'action'      => 'destroy',
+            'target_type' => 'app_address',
+            'target_id'   => $address->id,
+            'target_name' => $address->name ?? '',
+            'description' => '删除收货地址',
+        ], function () use ($address) {
+            $oldValues = $this->addressSnapshot($address);
+            $address->delete();
+
+            return [[
+                'old_values' => $oldValues,
+                'new_values' => [],
+            ]];
+        });
 
         return ApiResponse::success();
     }
@@ -168,10 +185,24 @@ class AddressController extends Controller
             return ApiResponse::error('地址不存在', 404);
         }
 
-        DB::transaction(function () use ($user, $address) {
+        $this->transactionWithLog([
+            'module'      => 'address',
+            'action'      => 'update',
+            'target_type' => 'app_address',
+            'target_id'   => $address->id,
+            'target_name' => $address->name ?? '',
+            'description' => '设置默认收货地址',
+        ], function () use ($user, $address) {
+            $oldIsDefault = (int) $address->is_default;
+
             // 先取消其他地址的默认状态，保证全局只有一条默认地址
             $user->addresses()->whereKeyNot($address->id)->update(['is_default' => 0]);
             $address->update(['is_default' => 1]);
+
+            return [[
+                'old_values' => ['is_default' => $oldIsDefault],
+                'new_values' => ['is_default' => 1],
+            ]];
         });
 
         return ApiResponse::success();
@@ -183,7 +214,15 @@ class AddressController extends Controller
         $validated = $this->validateData($request);
         $user = $request->user();
 
-        $address = DB::transaction(function () use ($user, $validated) {
+        $address = null;
+
+        $this->transactionWithLog([
+            'module'      => 'address',
+            'action'      => 'create',
+            'target_type' => 'app_address',
+            'target_name' => $validated['name'],
+            'description' => '新增收货地址',
+        ], function () use ($user, $validated, &$address) {
             // 用户还没有任何地址时，第一条自动设为默认
             if (! $user->addresses()->exists()) {
                 $validated['is_default'] = 1;
@@ -194,7 +233,12 @@ class AddressController extends Controller
                 $user->addresses()->where('is_default', 1)->update(['is_default' => 0]);
             }
 
-            return $user->addresses()->create($validated);
+            $address = $user->addresses()->create($validated);
+
+            return [[
+                'target_id'  => $address->id,
+                'new_values' => $this->addressSnapshot($address),
+            ]];
         });
 
         return ApiResponse::success($address);
@@ -212,16 +256,47 @@ class AddressController extends Controller
             return ApiResponse::error('地址不存在', 404);
         }
 
-        DB::transaction(function () use ($user, $address, $validated) {
+        $this->transactionWithLog([
+            'module'      => 'address',
+            'action'      => 'update',
+            'target_type' => 'app_address',
+            'target_id'   => $address->id,
+            'target_name' => $address->name ?? '',
+            'description' => '更新收货地址',
+        ], function () use ($user, $address, $validated) {
+            $oldValues = $this->addressSnapshot($address);
+
             // 更新为默认地址时，取消该用户其他地址的默认状态
             if ($validated['is_default'] === 1) {
                 $user->addresses()->whereKeyNot($address->id)->update(['is_default' => 0]);
             }
 
             $address->update($validated);
+
+            return [[
+                'old_values' => $oldValues,
+                'new_values' => $this->addressSnapshot($address),
+            ]];
         });
 
         return ApiResponse::success($address);
+    }
+
+    /**
+     * 地址日志快照（手机号由日志服务自动脱敏）
+     */
+    private function addressSnapshot(AppAddress $address): array
+    {
+        return [
+            'name'        => $address->name,
+            'mobile'      => $address->mobile,
+            'province_id' => (int) $address->province_id,
+            'city_id'     => (int) $address->city_id,
+            'district_id' => (int) $address->district_id,
+            'township_id' => (int) $address->township_id,
+            'address'     => $address->address,
+            'is_default'  => (int) $address->is_default,
+        ];
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\v1\Attachment;
 
 use App\Http\Controllers\Controller;
+use App\Traits\RecordsOperationLog;
 use App\Traits\RecycleFolderTrait;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
@@ -10,7 +11,7 @@ use App\Models\Attachment\Folder;
 
 class FolderController extends Controller
 {
-    use RecycleFolderTrait;
+    use RecycleFolderTrait, RecordsOperationLog;
 
     /**
      * 获取文件夹树
@@ -44,7 +45,23 @@ class FolderController extends Controller
             'parent_id' => $request->parent_id ?? 0,
             'sort' => $request->sort ?? 0,
         ];
-        $folder = Folder::create($data);
+        $folder = null;
+
+        $this->transactionWithLog([
+            'module'      => 'folder',
+            'action'      => 'create',
+            'target_type' => 'folder',
+            'target_name' => $data['name'],
+            'description' => '新建文件夹',
+        ], function () use ($data, &$folder) {
+            $folder = Folder::create($data);
+
+            return [[
+                'target_id'  => $folder->id,
+                'new_values' => $this->folderLogSnapshot($folder),
+            ]];
+        });
+
         return ApiResponse::success($folder, '新建成功');
     }
 
@@ -68,16 +85,45 @@ class FolderController extends Controller
         // recycle = 1 移到回收站, recycle = 0 永久删除
         $isRecycle = (bool) $request->input('recycle', 1);
 
-        if ($isRecycle) {
-            // 文件夹及其子孙文件夹、内部附件移入回收站
-            $this->moveFoldersToRecycle($ids);
+        $this->transactionWithLog([
+            'module'      => 'folder',
+            'action'      => $isRecycle ? 'update' : 'destroy',
+            'target_type' => 'folder',
+            'target_name' => implode(',', $ids),
+            'description' => $isRecycle ? '文件夹移入回收站' : '永久删除文件夹',
+        ], function () use ($ids, $isRecycle) {
+            $folders = Folder::whereIn('id', $ids)->get();
+            $logs = [];
 
-            return ApiResponse::success([], '已移入回收站');
-        }
+            foreach ($folders as $folder) {
+                if ($isRecycle) {
+                    $logs[] = [
+                        'target_id'   => $folder->id,
+                        'target_name' => $folder->name ?? '',
+                        'old_values'  => ['recycle' => (int) $folder->recycle],
+                        'new_values'  => ['recycle' => 1],
+                    ];
+                } else {
+                    $logs[] = [
+                        'target_id'   => $folder->id,
+                        'target_name' => $folder->name ?? '',
+                        'old_values'  => $this->folderLogSnapshot($folder),
+                        'new_values'  => [],
+                    ];
+                }
+            }
 
-        // 永久删除:文件夹及其子孙文件夹、内部附件(含物理文件)
-        $this->permanentlyDeleteFolders($ids);
+            if ($isRecycle) {
+                // 文件夹及其子孙文件夹、内部附件移入回收站
+                $this->moveFoldersToRecycle($ids);
+            } else {
+                // 永久删除:文件夹及其子孙文件夹、内部附件(含物理文件)
+                $this->permanentlyDeleteFolders($ids);
+            }
 
-        return ApiResponse::success([], '删除成功');
+            return $logs;
+        });
+
+        return ApiResponse::success([], $isRecycle ? '已移入回收站' : '删除成功');
     }
 }
