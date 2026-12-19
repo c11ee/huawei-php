@@ -107,7 +107,7 @@ class ProductController extends Controller
             return [[
                 'target_id'   => $spu->id,
                 'target_name' => $spu->product_name,
-                'new_values'  => $this->productSnapshot($spu),
+                'new_values'  => $this->productSnapshot($spu, 50),
             ]];
         });
 
@@ -132,11 +132,15 @@ class ProductController extends Controller
         ], function () use ($request, $id, $oldProduct) {
             $oldValues = $oldProduct ? $this->productSnapshot($oldProduct) : [];
             $spu = $this->productService->saveProduct($request->validated(), $id);
+            $newValues = $this->productSnapshot($spu);
+
+            // 只保留发生变化的 SKU，避免修改单个 SKU 时把全部 SKU 写入日志
+            [$oldValues, $newValues] = $this->filterChangedSkus($oldValues, $newValues);
 
             return [[
                 'target_name' => $spu->product_name,
                 'old_values'  => $oldValues,
-                'new_values'  => $this->productSnapshot($spu),
+                'new_values'  => $newValues,
             ]];
         });
 
@@ -382,11 +386,13 @@ class ProductController extends Controller
 
     /**
      * 商品日志快照：避免写入详情 HTML、规格图片、完整 SKU 数据等高体积内容
+     *
+     * @param  int  $skuLimit  日志中最多保留的 SKU 条数，0 表示不限制（更新时仅用于比对后筛选变化的 SKU）
      */
-    private function productSnapshot(ProductSpu $spu): array
+    private function productSnapshot(ProductSpu $spu, int $skuLimit = 0): array
     {
         $spu->loadMissing(['categories', 'detail', 'specs.values', 'skus']);
-        $skus = $spu->skus;
+        $skus = $skuLimit > 0 ? $spu->skus->take($skuLimit) : $spu->skus;
 
         return [
             'product_name'              => $spu->product_name,
@@ -409,9 +415,10 @@ class ProductController extends Controller
                 'name'   => $spec->name,
                 'values' => $spec->values->pluck('value')->values()->all(),
             ])->values()->all(),
-            // SKU 只记录核心字段，列表最多保留 50 条
-            'sku_count' => $skus->count(),
-            'skus'      => $skus->take(50)->map(fn(ProductSku $sku) => [
+            // SKU 只记录核心字段
+            'sku_count' => $spu->skus->count(),
+            'skus'      => $skus->map(fn(ProductSku $sku) => [
+                'id'         => $sku->id,
                 'name'       => $sku->name,
                 'sale_price' => $sku->sale_price,
                 'stock'      => (int) $sku->stock,
@@ -419,6 +426,48 @@ class ProductController extends Controller
                 'status'     => (int) $sku->status,
             ])->values()->all(),
         ];
+    }
+
+    /**
+     * 筛选发生变化的 SKU，日志中只保留新增、删除或字段变更的 SKU
+     */
+    private function filterChangedSkus(array $oldValues, array $newValues): array
+    {
+        $oldSkus = collect($oldValues['skus'] ?? [])->keyBy('id');
+        $newSkus = collect($newValues['skus'] ?? [])->keyBy('id');
+
+        $changedOld = [];
+        $changedNew = [];
+
+        foreach ($newSkus as $id => $newSku) {
+            $oldSku = $oldSkus->get($id);
+            if ($oldSku === null) {
+                // 新增 SKU
+                $changedNew[] = $newSku;
+                continue;
+            }
+
+            if ($oldSku != $newSku) {
+                $changedOld[] = $oldSku;
+                $changedNew[] = $newSku;
+            }
+        }
+
+        // 被移除的 SKU
+        foreach ($oldSkus as $id => $oldSku) {
+            if (!$newSkus->has($id)) {
+                $changedOld[] = $oldSku;
+            }
+        }
+
+        if ($changedOld === [] && $changedNew === []) {
+            unset($oldValues['skus'], $newValues['skus']);
+        } else {
+            $oldValues['skus'] = array_values($changedOld);
+            $newValues['skus'] = array_values($changedNew);
+        }
+
+        return [$oldValues, $newValues];
     }
 
     /**
