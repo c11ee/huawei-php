@@ -111,6 +111,8 @@ Route::prefix('admin')->group(function () {
             Route::prefix('product')->group(function () {
                 Route::get('/', [ProductController::class, 'index'])->name('product.index')->middleware('can:product.index');
                 Route::post('/', [ProductController::class, 'store'])->name('product.store')->middleware('can:product.store');
+                // 商品审核：独立资源，对应「审核商品」菜单，列表复用商品列表 index 接口
+                Route::put('/audit', [ProductController::class, 'audit'])->name('product-audit.audit')->middleware('can:product-audit.audit');
                 Route::put('/status', [ProductController::class, 'updateStatus'])->name('product.updateStatus')->middleware('can:product.updateStatus');
                 Route::put('/restore', [ProductController::class, 'restore'])->name('product.restore')->middleware('can:product.restore');
                 Route::put('/update-category', [ProductController::class, 'updateCategory'])->name('product.updateCategory')->middleware('can:product.updateCategory');

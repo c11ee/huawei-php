@@ -26,7 +26,7 @@ class ProductController extends Controller
             return ApiResponse::error('商品不存在');
         }
         // 前台接口不返回 SKU 成本价
-        $product->makeHidden(['creator', 'updater', 'created_at', 'updated_at', 'created_at_ts', 'updated_at_ts'])->skus->makeHidden('cost_price');
+        $product->makeHidden(['creator', 'updater', 'auditor', 'audited_at', 'updated_at', 'created_at_ts', 'updated_at_ts'])->skus->makeHidden('cost_price');
 
         return ApiResponse::success($product);
     }

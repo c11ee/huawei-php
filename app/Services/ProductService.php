@@ -19,7 +19,8 @@ class ProductService
     public function getProductDetail(string $id): ?ProductSpu
     {
         // skus.specValues.spec 预加载规格链, 避免序列化时 sku_specs 追加属性逐 SKU 懒加载
-        return ProductSpu::with('brand', 'creator', 'detail', 'updater', 'categories', 'specs', 'skus.specValues.spec')->find($id);
+        // 同时预加载平台与商家两组操作人关系，按 shop_id 区分返回
+        return ProductSpu::with('brand', 'creator', 'shopCreator', 'detail', 'updater', 'shopUpdater', 'auditor', 'categories', 'specs', 'skus.specValues.spec')->find($id);
     }
 
     /**
@@ -288,6 +289,16 @@ class ProductService
             // 6. 回写 SPU 聚合冗余统计字段
             // ==========================================
             $this->syncSpuAggregates((int) $spu->id, $skuSpecImages);
+
+            // 被拒绝的商品修改内容后重新进入待审核
+            if ((int) $spu->audit_status === 2) {
+                $spu->update([
+                    'audit_status' => 0,
+                    'audit_remark' => '',
+                    'auditor_id'   => null,
+                    'audited_at'   => null,
+                ]);
+            }
 
             return $spu->refresh()->load(['skus.specValues.spec', 'categories', 'detail', 'specs.values']);
         });

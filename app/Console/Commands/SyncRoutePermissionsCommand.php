@@ -26,6 +26,7 @@ class SyncRoutePermissionsCommand extends Command
         'destroy'       => '删除',
         'updateStatus'  => '更新状态',
         'restore'       => '恢复',
+        'audit'         => '审核',
     ];
 
     /**
@@ -303,9 +304,18 @@ class SyncRoutePermissionsCommand extends Command
             $isFlat = ($menuKey === $moduleSlug);
             $cursors[$moduleSlug] = min($cursors[$moduleSlug] ?? $moduleSort, 9999);
 
-            if (! $isFlat) {
-                $cursors[$moduleSlug] = min($cursors[$moduleSlug] + 5, 9999);
+            // 资源菜单排序优先取配置的 sort，未配置时按模块排序游标依次 +5
+            if (isset($cfg['sort'])) {
+                $resourceSort = (int) $cfg['sort'];
+            } else {
+                if (! $isFlat) {
+                    $cursors[$moduleSlug] = min($cursors[$moduleSlug] + 5, 9999);
+                }
+                $resourceSort = $cursors[$moduleSlug];
             }
+
+            // 按钮排序以当前资源菜单的排序为基准继续递增
+            $cursors[$moduleSlug] = min($resourceSort, 9999);
 
             // 配置了 prefix 时以前缀作为前端路径，不再从路由推导
             $prefix = trim((string) ($cfg['prefix'] ?? ''), '/');
@@ -320,7 +330,7 @@ class SyncRoutePermissionsCommand extends Command
                 'path' => $resourcePath . '/index',
                 'icon' => $cfg['icon'] ?? '',
                 'type' => 1,
-                'sort' => $cursors[$moduleSlug],
+                'sort' => $resourceSort,
                 'remark' => '资源菜单',
                 'parent_id' => 0,
             ];

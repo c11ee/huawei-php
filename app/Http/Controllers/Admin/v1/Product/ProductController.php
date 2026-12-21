@@ -39,15 +39,23 @@ class ProductController extends Controller
 
         $keyword = trim($request->input('keyword', ''));
         // 是否查看回收站商品
-        $showTrashed = $request->input('show_trashed', 0);
+        $showTrashed = (int) $request->input('show_trashed', 0);
         // 状态
-        $status = $request->input('status', null);
+        $status = (int) $request->input('status', null);
         $order_by = $request->input('order_by', null);
+        // 审核状态：0 待审核 / 1 审核通过 / 2 审核拒绝，空表示全部
+        $auditStatus = $request->input('audit_status');
 
         $query = ProductSpu::query()
             ->when($showTrashed, fn($query) => $query->onlyTrashed())
             ->when($status, fn($query) => $query->where('status', $status))
-            ->with('brand', 'creator', 'updater', 'categories')
+            // audit_status=0 也要参与筛选，不能用 when($auditStatus) 直接判断
+            ->when(
+                $auditStatus !== null && $auditStatus !== '',
+                fn($query) => $query->where('audit_status', (int) $auditStatus)
+            )
+            // 同时预加载平台与商家两组操作人关系，输出时由 withOperatorResources 按 shop_id 选择
+            ->with('brand', 'creator', 'shopCreator', 'updater', 'shopUpdater', 'auditor', 'categories')
             ->orderBy('sort');
 
         if ($categoryIds) {
@@ -82,6 +90,11 @@ class ProductController extends Controller
             'on_sale' => ProductSpu::where('status', 1)->count(),
             'off_sale' => ProductSpu::where('status', 2)->count(),
             'trashed' => ProductSpu::onlyTrashed()->count(),
+            // 审核状态数量（审核商品页分页签使用）
+            'pending' => ProductSpu::where('audit_status', 0)->count(),
+            'approved' => ProductSpu::where('audit_status', 1)->count(),
+            'rejected' => ProductSpu::where('audit_status', 2)->count(),
+            'revoked' => ProductSpu::where('audit_status', 3)->count(),
         ];
         return ApiResponse::success([
             'data'  => $data,
@@ -263,7 +276,13 @@ class ProductController extends Controller
      */
     public function show(string $id)
     {
-        return ApiResponse::success($this->productService->getProductDetail($id));
+        $product = $this->productService->getProductDetail($id);
+        if (!$product) {
+            return ApiResponse::success(null);
+        }
+
+        // 统一把 creator / updater 转为平台用户或商家账号资源返回
+        return ApiResponse::success($this->withOperatorResources([$product])->first());
     }
 
     /**
@@ -382,6 +401,86 @@ class ProductController extends Controller
         });
 
         return ApiResponse::success([], '编辑成功');
+    }
+
+    /** 后台审核商品 */
+    public function audit(Request $request)
+    {
+        $validated = $request->validate([
+            'ids'          => 'required|string',
+            'audit_status' => 'required|integer|in:1,2,3',
+            'audit_remark' => 'nullable|string|max:255',
+        ]);
+
+        $ids = $this->parseIds($request->ids);
+        if ($ids === []) {
+            return ApiResponse::error('参数错误');
+        }
+
+        $auditStatus = (int) $validated['audit_status'];
+        $auditRemark = trim((string) ($validated['audit_remark'] ?? ''));
+
+        // 拒绝或撤销审核必须填写审核备注，通过时可留空
+        if (in_array($auditStatus, [2, 3], true) && $auditRemark === '') {
+            return ApiResponse::error('拒绝或撤销审核时请填写审核备注');
+        }
+
+        $data = [
+            'audit_status' => $auditStatus,
+            'audit_remark' => $auditRemark,
+            'auditor_id'   => $request->user()->id,
+            'audited_at'   => now(),
+        ];
+
+        $updated = 0;
+
+        $this->transactionWithLog([
+            'module'      => 'product',
+            'action'      => 'audit',
+            'target_type' => 'product_spu',
+            'target_name' => implode(',', $ids),
+            'description' => $auditStatus === 1 ? '审核通过商品' : ($auditStatus === 2 ? '拒绝审核商品' : '撤销审核商品'),
+        ], function () use ($ids, $data, &$updated) {
+            // 更新前按 ID 建立索引，记录旧数据
+            $oldProducts = ProductSpu::whereIn('id', $ids)->get()->keyBy('id');
+            $updated = ProductSpu::whereIn('id', $ids)->update($data);
+
+            if ($updated === 0) {
+                return [];
+            }
+
+            $logs = [];
+            $products = ProductSpu::whereIn('id', $ids)->get();
+            foreach ($products as $product) {
+                $old = $oldProducts->get($product->id);
+                if (!$old) {
+                    continue;
+                }
+
+                $logs[] = [
+                    'target_id'   => $product->id,
+                    'target_name' => $product->product_name ?? '',
+                    'old_values'  => [
+                        'audit_status' => (int) $old->audit_status,
+                        'audit_remark' => $old->audit_remark ?? '',
+                        'auditor_id'   => $old->auditor_id,
+                    ],
+                    'new_values'  => [
+                        'audit_status' => (int) $product->audit_status,
+                        'audit_remark' => $product->audit_remark ?? '',
+                        'auditor_id'   => $product->auditor_id,
+                    ],
+                ];
+            }
+
+            return $logs;
+        });
+
+        if ($updated === 0) {
+            return ApiResponse::error('更新失败');
+        }
+
+        return ApiResponse::success([]);
     }
 
     /**

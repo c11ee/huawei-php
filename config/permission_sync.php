@@ -107,6 +107,14 @@ return [
                 'prefix' => 'product',
                 'parent' => 'product',
             ],
+            'product-audit' => [
+                'label' => '审核商品',
+                'icon' => 'ri:shield-check-line',
+                'sort' => 115,
+                // 商品审核路由为 product/audit，对应 product-audit.index
+                'prefix' => 'product/audit',
+                'parent' => 'product',
+            ],
 
             'attachment' => [
                 'label' => '附件管理',
@@ -195,6 +203,30 @@ return [
                 'prefix' => 'shop/operation-log',
                 'parent' => 'shop',
             ],
+            'shop.product' => [
+                'label' => '商品列表',
+                'icon' => 'ri:shopping-bag-3-line',
+                'sort' => 35,
+                // 前端页面：src/views/shop/product/index.vue
+                'prefix' => 'shop/product',
+                'parent' => 'shop',
+            ],
+            'shop.brand' => [
+                'label' => '品牌管理',
+                'icon' => 'ant-design:trademark-outlined',
+                'sort' => 40,
+                // 前端页面：src/views/shop/brand/index.vue
+                'prefix' => 'shop/brand',
+                'parent' => 'shop',
+            ],
+            'shop.spec-template' => [
+                'label' => '商品规格',
+                'icon' => 'ri:stack-line',
+                'sort' => 45,
+                // 前端页面：src/views/shop/spec-template/index.vue
+                'prefix' => 'shop/spec-template',
+                'parent' => 'shop',
+            ],
         ],
     ],
 
@@ -218,5 +250,8 @@ return [
         'attachment.updateFolderId'  => '批量修改文件夹绑定',
         'product.index'  => '商品列表',
         'product.updateCategory'  => '批量修改分类',
+        'product-audit.audit'  => '商品审核',
+        'shop.product.index'  => '商品列表',
+        'shop.product.updateCategory'  => '批量修改分类',
     ],
 ];

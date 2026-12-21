@@ -89,6 +89,15 @@
         },
         {
             "name": "商家操作日志"
+        },
+        {
+            "name": "商家品牌管理"
+        },
+        {
+            "name": "商家商品规格"
+        },
+        {
+            "name": "商家商品管理"
         }
     ],
     "paths": {
@@ -3742,7 +3751,19 @@
                         "name": "status",
                         "in": "query",
                         "required": false,
-                        "description": "状态",
+                        "description": "状态 0: 草稿 1: 上架 2: 下架",
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "audit_status",
+                        "in": "query",
+                        "required": false,
+                        "description": "审核状态 0: 待审核 1: 审核通过 2: 审核拒绝 3: 已撤销",
                         "schema": {
                             "type": "integer",
                             "example": 0
@@ -3802,6 +3823,8 @@
                                                 "total_stock": 100,
                                                 "total_sales": 0,
                                                 "status": 1,
+                                                "audit_status": 1,
+                                                "audit_remark": "",
                                                 "sort": 0,
                                                 "created_by": 7,
                                                 "updated_by": 7,
@@ -3904,7 +3927,7 @@
                         }
                     }
                 },
-                "description": "需要权限：product.index。返回分页数据：data 为 SPU 列表（含 brand、creator、updater、categories），page 为当前页码，total 为总数，counts 为各状态商品数量（draft/on_sale/off_sale/trashed）。",
+                "description": "需要权限：product.index。支持按 audit_status 筛选审核状态（0 待审核 / 1 审核通过 / 2 审核拒绝 / 3 已撤销）。返回分页数据：data 为 SPU 列表（含 brand、creator、updater、auditor、categories），page 为当前页码，total 为总数，counts 为各状态商品数量（draft/on_sale/off_sale/trashed）及审核状态数量（pending/approved/rejected/revoked）。",
                 "x-apifox-folder": "后台/商品管理"
             },
             "post": {
@@ -4601,6 +4624,116 @@
                         }
                     }
                 }
+            }
+        },
+        "/admin/v1/product/audit": {
+            "put": {
+                "tags": [
+                    "商品管理"
+                ],
+                "summary": "商品审核",
+                "operationId": "product-audit.audit",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/AdminAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": {
+                                        "id": 2,
+                                        "spu_code": "HW-MATE-X6",
+                                        "product_name": "HUAWEI Mate X6",
+                                        "status": 1,
+                                        "audit_status": 1,
+                                        "audit_remark": "资料齐全，审核通过",
+                                        "auditor_id": 7,
+                                        "audited_at": "2026-09-23 10:17:32",
+                                        "sort": 0,
+                                        "updated_at": "2026-09-23 10:17:32"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 product-audit.audit）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：product-audit.audit。审核商品，audit_status=1 通过、audit_status=2 拒绝（仅更新审核状态，不改变商品上下架 status）；拒绝时必须填写 audit_remark，否则 HTTP 200 且 code=0 返回「拒绝审核时请填写审核备注」。商品不存在时同样返回 code=0。成功时返回更新后的商品数据。",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "id": {
+                                        "type": "integer",
+                                        "description": "商品 SPU ID",
+                                        "example": 2
+                                    },
+                                    "audit_status": {
+                                        "type": "integer",
+                                        "description": "审核结果 1: 审核通过 2: 审核拒绝",
+                                        "enum": [
+                                            1,
+                                            2
+                                        ],
+                                        "example": 1
+                                    },
+                                    "audit_remark": {
+                                        "type": "string",
+                                        "description": "审核备注，拒绝时必填",
+                                        "maxLength": 255,
+                                        "example": "资料齐全，审核通过"
+                                    }
+                                },
+                                "required": [
+                                    "id",
+                                    "audit_status"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "后台/商品管理"
             }
         },
         "/admin/v1/product/status": {
@@ -10791,6 +10924,2413 @@
                 },
                 "description": "需要权限：shop.user.destroy。只能删除当前登录账号下属的员工，不能删除主账号或其他店铺员工；员工不存在时返回 code=0「员工不存在」。",
                 "x-apifox-folder": "商家端/员工管理"
+            }
+        },
+        "/shop/v1/brand": {
+            "get": {
+                "tags": [
+                    "商家品牌管理"
+                ],
+                "summary": "品牌列表",
+                "operationId": "shop.brand.index",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "每页条数",
+                        "schema": {
+                            "type": "integer",
+                            "example": 10
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.brand.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.brand.index",
+                "x-apifox-folder": "商家端/品牌管理"
+            }
+        },
+        "/shop/v1/spec-template": {
+            "get": {
+                "tags": [
+                    "商家商品规格"
+                ],
+                "summary": "商品规格列表",
+                "operationId": "shop.spec-template.index",
+                "parameters": [
+                    {
+                        "name": "keyword",
+                        "in": "query",
+                        "required": false,
+                        "description": "搜索关键字",
+                        "schema": {
+                            "type": "string",
+                            "example": "示例"
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "每页条数",
+                        "schema": {
+                            "type": "integer",
+                            "example": 10
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.spec-template.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.spec-template.index",
+                "x-apifox-folder": "商家端/商品规格"
+            },
+            "post": {
+                "tags": [
+                    "商家商品规格"
+                ],
+                "summary": "新增商品规格",
+                "operationId": "shop.spec-template.store",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.spec-template.store）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.spec-template.store",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "maxLength": 100,
+                                        "description": "规格模板名称不能为空",
+                                        "example": "接口测试规格_20261019"
+                                    },
+                                    "spec_json": {
+                                        "type": "array",
+                                        "description": "规格JSON必须为数组",
+                                        "example": [
+                                            {
+                                                "name": "颜色",
+                                                "values": [
+                                                    {
+                                                        "value": "黑色"
+                                                    },
+                                                    {
+                                                        "value": "白色"
+                                                    }
+                                                ]
+                                            },
+                                            {
+                                                "name": "版本",
+                                                "values": [
+                                                    {
+                                                        "value": "12GB+256GB"
+                                                    },
+                                                    {
+                                                        "value": "12GB+512GB"
+                                                    }
+                                                ]
+                                            }
+                                        ],
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "name": {
+                                                    "type": "string",
+                                                    "example": "颜色"
+                                                },
+                                                "values": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "value": {
+                                                                "type": "string",
+                                                                "example": "黑色"
+                                                            }
+                                                        },
+                                                        "example": {
+                                                            "value": "黑色"
+                                                        }
+                                                    },
+                                                    "example": [
+                                                        {
+                                                            "value": "黑色"
+                                                        },
+                                                        {
+                                                            "value": "白色"
+                                                        }
+                                                    ]
+                                                }
+                                            },
+                                            "example": {
+                                                "name": "颜色",
+                                                "values": [
+                                                    {
+                                                        "value": "黑色"
+                                                    },
+                                                    {
+                                                        "value": "白色"
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "sort": {
+                                        "type": "integer",
+                                        "description": "排序值必须为整数",
+                                        "example": 99
+                                    },
+                                    "status": {
+                                        "type": "integer",
+                                        "description": "状态必须为整数",
+                                        "example": 1
+                                    }
+                                },
+                                "required": [
+                                    "name"
+                                ],
+                                "example": {
+                                    "name": "接口测试规格_20261019",
+                                    "spec_json": [
+                                        {
+                                            "name": "颜色",
+                                            "values": [
+                                                {
+                                                    "value": "黑色"
+                                                },
+                                                {
+                                                    "value": "白色"
+                                                }
+                                            ]
+                                        },
+                                        {
+                                            "name": "版本",
+                                            "values": [
+                                                {
+                                                    "value": "12GB+256GB"
+                                                },
+                                                {
+                                                    "value": "12GB+512GB"
+                                                }
+                                            ]
+                                        }
+                                    ],
+                                    "sort": 99,
+                                    "status": 1
+                                }
+                            },
+                            "example": {
+                                "name": "接口测试规格_20261019",
+                                "spec_json": [
+                                    {
+                                        "name": "颜色",
+                                        "values": [
+                                            {
+                                                "value": "黑色"
+                                            },
+                                            {
+                                                "value": "白色"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "name": "版本",
+                                        "values": [
+                                            {
+                                                "value": "12GB+256GB"
+                                            },
+                                            {
+                                                "value": "12GB+512GB"
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "sort": 99,
+                                "status": 1
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/商品规格"
+            },
+            "delete": {
+                "tags": [
+                    "商家商品规格"
+                ],
+                "summary": "删除规格模板（支持逗号分隔批量删除）",
+                "operationId": "shop.spec-template.destroy",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.spec-template.destroy）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.spec-template.destroy\n支持逗号分隔批量删除，ID 通过请求体 ids 传入。",
+                "x-apifox-folder": "商家端/商品规格",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "ids"
+                                ],
+                                "properties": {
+                                    "ids": {
+                                        "type": "string",
+                                        "description": "要操作的 ID，多个用英文逗号分隔",
+                                        "example": "1,2,3"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/shop/v1/spec-template/status": {
+            "put": {
+                "tags": [
+                    "商家商品规格"
+                ],
+                "summary": "编辑状态",
+                "operationId": "shop.spec-template.updateStatus",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.spec-template.updateStatus）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.spec-template.updateStatus",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "ids": {
+                                        "type": "string",
+                                        "description": "ID不能为空",
+                                        "example": "示例"
+                                    },
+                                    "status": {
+                                        "type": "integer",
+                                        "description": "状态不能为空",
+                                        "example": 1
+                                    }
+                                },
+                                "required": [
+                                    "ids",
+                                    "status"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/商品规格"
+            }
+        },
+        "/shop/v1/spec-template/{id}": {
+            "put": {
+                "tags": [
+                    "商家商品规格"
+                ],
+                "summary": "修改商品规格",
+                "operationId": "shop.spec-template.update",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "资源 ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.spec-template.update）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.spec-template.update",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "maxLength": 100,
+                                        "description": "规格模板名称不能为空",
+                                        "example": "示例名称"
+                                    },
+                                    "spec_json": {
+                                        "type": "array",
+                                        "description": "规格JSON必须为数组",
+                                        "example": [],
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "sort": {
+                                        "type": "integer",
+                                        "description": "排序值必须为整数",
+                                        "example": 1
+                                    },
+                                    "status": {
+                                        "type": "integer",
+                                        "description": "状态必须为整数",
+                                        "example": 1
+                                    }
+                                },
+                                "required": [
+                                    "name"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/商品规格"
+            }
+        },
+        "/shop/v1/product": {
+            "get": {
+                "tags": [
+                    "商家商品管理"
+                ],
+                "summary": "商品列表",
+                "operationId": "shop.product.index",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "每页条数",
+                        "schema": {
+                            "type": "integer",
+                            "example": 10
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "category_ids",
+                        "in": "query",
+                        "required": false,
+                        "description": "分类 ID 集合",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "integer"
+                            },
+                            "example": [
+                                1
+                            ]
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "keyword",
+                        "in": "query",
+                        "required": false,
+                        "description": "搜索关键字",
+                        "schema": {
+                            "type": "string",
+                            "example": "示例"
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "show_trashed",
+                        "in": "query",
+                        "required": false,
+                        "description": "是否查看回收站（1 是，0 否）",
+                        "schema": {
+                            "type": "integer",
+                            "example": 0
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "状态 0: 草稿 1: 上架 2: 下架",
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "audit_status",
+                        "in": "query",
+                        "required": false,
+                        "description": "审核状态 0: 待审核 1: 审核通过 2: 审核拒绝 3: 已撤销",
+                        "schema": {
+                            "type": "integer",
+                            "example": 0
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "name": "order_by",
+                        "in": "query",
+                        "required": false,
+                        "description": "排序字段:方向，如 created_at:desc",
+                        "schema": {
+                            "type": "string",
+                            "example": "示例"
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": {
+                                        "data": [
+                                            {
+                                                "id": 2,
+                                                "spu_code": "HW-MATE-X6",
+                                                "product_name": "HUAWEI Mate X6",
+                                                "product_short_name": "Mate X6",
+                                                "product_description": "分布式玄武架构，鸿蒙大屏 AI，红枫原色影像",
+                                                "brand_id": 1,
+                                                "slider_images": [
+                                                    "https://cdn.example.com/images/x6-1.png",
+                                                    "https://cdn.example.com/images/x6-2.png"
+                                                ],
+                                                "video_url": "",
+                                                "video_cover_url": "",
+                                                "spec_template_id": 1,
+                                                "default_sku_id": 25,
+                                                "default_sku_sale_price": "5.00",
+                                                "default_sku_stock": 5,
+                                                "default_sku_image_url": "https://cdn.example.com/images/x6-default.png",
+                                                "min_sale_price": "5.00",
+                                                "max_sale_price": "5.00",
+                                                "total_stock": 100,
+                                                "total_sales": 0,
+                                                "status": 1,
+                                                "audit_status": 1,
+                                                "audit_remark": "",
+                                                "sort": 0,
+                                                "created_by": 7,
+                                                "updated_by": 7,
+                                                "deleted_at": null,
+                                                "created_at": "2026-09-22 11:39:54",
+                                                "updated_at": "2026-09-23 10:17:32",
+                                                "created_at_ts": 1790048394,
+                                                "updated_at_ts": 1790129852,
+                                                "brand": {
+                                                    "id": 1,
+                                                    "name": "华为",
+                                                    "logo": "https://cdn.example.com/brand/1.ico",
+                                                    "sort": 0,
+                                                    "status": 1,
+                                                    "created_at": "2026-09-22 11:35:18",
+                                                    "updated_at": "2026-09-22 11:35:18",
+                                                    "created_at_ts": 1790048118,
+                                                    "updated_at_ts": 1790048118
+                                                },
+                                                "creator": {
+                                                    "id": 7,
+                                                    "username": "admin",
+                                                    "nickname": "admin",
+                                                    "phone": "18888888888",
+                                                    "avatar": "https://cdn.example.com/avatar/7.jpg",
+                                                    "status": 1,
+                                                    "role_ids": "16",
+                                                    "role_names": "超级管理员",
+                                                    "created_at": "2026-06-13 11:29:38",
+                                                    "updated_at": "2026-09-15 17:17:11",
+                                                    "created_at_ts": 1781321378,
+                                                    "updated_at_ts": 1789463831
+                                                },
+                                                "updater": {
+                                                    "id": 7,
+                                                    "username": "admin",
+                                                    "nickname": "admin",
+                                                    "phone": "18888888888",
+                                                    "avatar": "https://cdn.example.com/avatar/7.jpg",
+                                                    "status": 1,
+                                                    "role_ids": "16",
+                                                    "role_names": "超级管理员",
+                                                    "created_at": "2026-06-13 11:29:38",
+                                                    "updated_at": "2026-09-15 17:17:11",
+                                                    "created_at_ts": 1781321378,
+                                                    "updated_at_ts": 1789463831
+                                                },
+                                                "categories": [
+                                                    {
+                                                        "id": 14,
+                                                        "category_name": "Mate 系列",
+                                                        "parent_id": 13,
+                                                        "icon": "",
+                                                        "status": 1,
+                                                        "is_home": 0,
+                                                        "sort": 2,
+                                                        "created_at": "2026-09-22 11:36:33",
+                                                        "updated_at": "2026-10-13 10:04:04",
+                                                        "created_at_ts": 1790048193,
+                                                        "updated_at_ts": 1791857044,
+                                                        "pivot": {
+                                                            "spu_id": 2,
+                                                            "category_id": 14
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        ],
+                                        "page": 1,
+                                        "total": 131,
+                                        "counts": {
+                                            "draft": 0,
+                                            "on_sale": 131,
+                                            "off_sale": 0,
+                                            "trashed": 0
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.product.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.product.index。支持按 audit_status 筛选审核状态（0 待审核 / 1 审核通过 / 2 审核拒绝 / 3 已撤销）。返回分页数据：data 为 SPU 列表（含 brand、creator、updater、auditor、categories），page 为当前页码，total 为总数，counts 为各状态商品数量（draft/on_sale/off_sale/trashed）及审核状态数量（pending/approved/rejected/revoked）。",
+                "x-apifox-folder": "商家端/商品管理"
+            },
+            "post": {
+                "tags": [
+                    "商家商品管理"
+                ],
+                "summary": "新增商品",
+                "operationId": "shop.product.store",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.product.store）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.product.store",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "spu": {
+                                        "type": "object",
+                                        "description": "SPU 信息不能为空",
+                                        "properties": {
+                                            "id": {
+                                                "type": "integer",
+                                                "example": 1
+                                            },
+                                            "product_name": {
+                                                "type": "string",
+                                                "maxLength": 255,
+                                                "description": "请输入商品名称",
+                                                "example": "接口测试商品_20261019"
+                                            },
+                                            "product_short_name": {
+                                                "type": "string",
+                                                "maxLength": 255,
+                                                "example": "测试商品"
+                                            },
+                                            "product_description": {
+                                                "type": "string",
+                                                "maxLength": 1000,
+                                                "example": "用于接口自动化测试的商品数据"
+                                            },
+                                            "brand_id": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "example": 1
+                                            },
+                                            "spec_template_id": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "example": 1
+                                            },
+                                            "slider_images": {
+                                                "type": "array",
+                                                "minItems": 1,
+                                                "description": "请上传至少一张商品轮播图",
+                                                "example": [
+                                                    "https://example.com/images/mate70-1.jpg"
+                                                ],
+                                                "items": {
+                                                    "format": "uri",
+                                                    "type": "string",
+                                                    "description": "请上传至少一张商品轮播图",
+                                                    "example": "https://example.com/images/mate70-1.jpg"
+                                                }
+                                            },
+                                            "video_url": {
+                                                "type": "string",
+                                                "example": "https://example.com/videos/mate70.mp4"
+                                            },
+                                            "video_cover_url": {
+                                                "type": "string",
+                                                "example": "https://example.com/images/mate70-cover.jpg"
+                                            },
+                                            "status": {
+                                                "enum": [
+                                                    0,
+                                                    1,
+                                                    2
+                                                ],
+                                                "type": "integer",
+                                                "example": 1
+                                            },
+                                            "sort": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "example": 99
+                                            }
+                                        },
+                                        "required": [
+                                            "product_name",
+                                            "slider_images",
+                                            "status"
+                                        ],
+                                        "example": {
+                                            "product_name": "接口测试商品_20261019",
+                                            "product_short_name": "测试商品",
+                                            "product_description": "用于接口自动化测试的商品数据",
+                                            "brand_id": 1,
+                                            "spec_template_id": 1,
+                                            "slider_images": [
+                                                "https://example.com/images/mate70-1.jpg"
+                                            ],
+                                            "video_url": "https://example.com/videos/mate70.mp4",
+                                            "video_cover_url": "https://example.com/images/mate70-cover.jpg",
+                                            "status": 1,
+                                            "sort": 99
+                                        }
+                                    },
+                                    "category_ids": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "description": "请选择商品分类",
+                                        "example": [
+                                            1
+                                        ],
+                                        "items": {
+                                            "type": "integer",
+                                            "description": "选中的某个分类不存在",
+                                            "example": 1
+                                        }
+                                    },
+                                    "detail": {
+                                        "type": "object",
+                                        "properties": {
+                                            "detail_html": {
+                                                "type": "string",
+                                                "example": "<p>接口测试商品详情</p>"
+                                            },
+                                            "mobile_detail_html": {
+                                                "type": "string",
+                                                "example": "<p>接口测试商品详情</p>"
+                                            }
+                                        },
+                                        "example": {
+                                            "detail_html": "<p>接口测试商品详情</p>",
+                                            "mobile_detail_html": "<p>接口测试商品详情</p>"
+                                        }
+                                    },
+                                    "specs": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "description": "请配置商品规格",
+                                        "example": [
+                                            {
+                                                "name": "颜色",
+                                                "is_image_required": 0,
+                                                "sort": 1,
+                                                "values": [
+                                                    {
+                                                        "value": "黑色",
+                                                        "image_url": "https://example.com/images/black.jpg",
+                                                        "sort": 1
+                                                    },
+                                                    {
+                                                        "value": "白色",
+                                                        "image_url": "https://example.com/images/white.jpg",
+                                                        "sort": 2
+                                                    }
+                                                ]
+                                            }
+                                        ],
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "oneOf": [
+                                                        {
+                                                            "type": "integer"
+                                                        },
+                                                        {
+                                                            "type": "string"
+                                                        }
+                                                    ],
+                                                    "description": "真实数据库 ID（纯数字，编辑已存在记录）或临时 ID（含非数字字符，新增记录），两者都不传视为新增"
+                                                },
+                                                "name": {
+                                                    "type": "string",
+                                                    "maxLength": 64,
+                                                    "description": "规格名称不能为空",
+                                                    "example": "颜色"
+                                                },
+                                                "is_image_required": {
+                                                    "enum": [
+                                                        0,
+                                                        1
+                                                    ],
+                                                    "type": "integer",
+                                                    "example": 0
+                                                },
+                                                "sort": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "example": 1
+                                                },
+                                                "values": {
+                                                    "type": "array",
+                                                    "minItems": 1,
+                                                    "description": "每个规格项下必须至少有一个规格值",
+                                                    "example": [
+                                                        {
+                                                            "value": "黑色",
+                                                            "image_url": "https://example.com/images/black.jpg",
+                                                            "sort": 1
+                                                        },
+                                                        {
+                                                            "value": "白色",
+                                                            "image_url": "https://example.com/images/white.jpg",
+                                                            "sort": 2
+                                                        }
+                                                    ],
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "id": {
+                                                                "oneOf": [
+                                                                    {
+                                                                        "type": "integer"
+                                                                    },
+                                                                    {
+                                                                        "type": "string"
+                                                                    }
+                                                                ],
+                                                                "description": "真实数据库 ID 或临时 ID（需含非数字字符），临时 ID 仅本次请求内有效"
+                                                            },
+                                                            "value": {
+                                                                "type": "string",
+                                                                "maxLength": 64,
+                                                                "description": "规格值文本不能为空",
+                                                                "example": "黑色"
+                                                            },
+                                                            "image_url": {
+                                                                "type": "string",
+                                                                "example": "https://example.com/images/black.jpg"
+                                                            },
+                                                            "sort": {
+                                                                "type": "integer",
+                                                                "minimum": 0,
+                                                                "example": 1
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "value"
+                                                        ],
+                                                        "example": {
+                                                            "value": "黑色",
+                                                            "image_url": "https://example.com/images/black.jpg",
+                                                            "sort": 1
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "name",
+                                                "is_image_required",
+                                                "values"
+                                            ],
+                                            "example": {
+                                                "name": "颜色",
+                                                "is_image_required": 0,
+                                                "sort": 1,
+                                                "values": [
+                                                    {
+                                                        "value": "黑色",
+                                                        "image_url": "https://example.com/images/black.jpg",
+                                                        "sort": 1
+                                                    },
+                                                    {
+                                                        "value": "白色",
+                                                        "image_url": "https://example.com/images/white.jpg",
+                                                        "sort": 2
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "skus": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "description": "至少需要包含一个 SKU",
+                                        "example": [
+                                            {
+                                                "is_default": 1,
+                                                "name": "接口测试商品 黑色",
+                                                "image_url": "https://example.com/images/black.jpg",
+                                                "sale_price": 5999,
+                                                "cost_price": 5000,
+                                                "strike_price": 6999,
+                                                "stock": 100,
+                                                "weight": 0.5,
+                                                "volume": 0.01,
+                                                "status": 1,
+                                                "sort": 1,
+                                                "sku_spec": [
+                                                    {
+                                                        "id": "tmp_0_0",
+                                                        "spec_value_name": "黑色"
+                                                    }
+                                                ]
+                                            }
+                                        ],
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "is_default": {
+                                                    "enum": [
+                                                        0,
+                                                        1
+                                                    ],
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "name": {
+                                                    "type": "string",
+                                                    "maxLength": 255,
+                                                    "example": "接口测试商品 黑色"
+                                                },
+                                                "image_url": {
+                                                    "type": "string",
+                                                    "example": "https://example.com/images/black.jpg"
+                                                },
+                                                "sale_price": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "description": "SKU 销售价不能为空",
+                                                    "example": 5999
+                                                },
+                                                "cost_price": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "example": 5000
+                                                },
+                                                "strike_price": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "example": 6999
+                                                },
+                                                "stock": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "description": "SKU 库存不能为空",
+                                                    "example": 100
+                                                },
+                                                "weight": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "example": 0.5
+                                                },
+                                                "volume": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "example": 0.01
+                                                },
+                                                "status": {
+                                                    "enum": [
+                                                        0,
+                                                        1
+                                                    ],
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "sort": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "example": 1
+                                                },
+                                                "sku_spec": {
+                                                    "type": "array",
+                                                    "minItems": 1,
+                                                    "description": "SKU 规格值绑定。每项 id 为规格值的真实数据库 ID（整数）或临时 ID（含字母的字符串）；必须覆盖所有规格项，且每个规格项恰好一个值。spec_value_name 可选，传了会与提交的规格值文本比对",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "id": {
+                                                                "oneOf": [
+                                                                    {
+                                                                        "type": "integer"
+                                                                    },
+                                                                    {
+                                                                        "type": "string"
+                                                                    }
+                                                                ],
+                                                                "description": "规格值真实 ID 或临时 ID"
+                                                            },
+                                                            "spec_value_name": {
+                                                                "type": "string",
+                                                                "maxLength": 64,
+                                                                "description": "规格值文本，可选；传了则做一致性校验，不一致说明前端数据已过期"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id"
+                                                        ]
+                                                    },
+                                                    "example": [
+                                                        {
+                                                            "id": "tmp_0_0",
+                                                            "spec_value_name": "黑色"
+                                                        }
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "is_default",
+                                                "name",
+                                                "sale_price",
+                                                "stock",
+                                                "status",
+                                                "sku_spec"
+                                            ],
+                                            "example": {
+                                                "is_default": 1,
+                                                "name": "接口测试商品 黑色",
+                                                "image_url": "https://example.com/images/black.jpg",
+                                                "sale_price": 5999,
+                                                "cost_price": 5000,
+                                                "strike_price": 6999,
+                                                "stock": 100,
+                                                "weight": 0.5,
+                                                "volume": 0.01,
+                                                "status": 1,
+                                                "sort": 1,
+                                                "sku_spec": [
+                                                    {
+                                                        "id": "tmp_0_0",
+                                                        "spec_value_name": "黑色"
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "spu",
+                                    "category_ids",
+                                    "specs",
+                                    "skus"
+                                ],
+                                "example": {
+                                    "spu": {
+                                        "product_name": "接口测试商品_20261019",
+                                        "product_short_name": "测试商品",
+                                        "product_description": "用于接口自动化测试的商品数据",
+                                        "brand_id": 1,
+                                        "spec_template_id": 1,
+                                        "slider_images": [
+                                            "https://example.com/images/mate70-1.jpg"
+                                        ],
+                                        "video_url": "https://example.com/videos/mate70.mp4",
+                                        "video_cover_url": "https://example.com/images/mate70-cover.jpg",
+                                        "status": 1,
+                                        "sort": 99
+                                    },
+                                    "category_ids": [
+                                        1
+                                    ],
+                                    "detail": {
+                                        "detail_html": "<p>接口测试商品详情</p>",
+                                        "mobile_detail_html": "<p>接口测试商品详情</p>"
+                                    },
+                                    "specs": [
+                                        {
+                                            "name": "颜色",
+                                            "is_image_required": 0,
+                                            "sort": 1,
+                                            "values": [
+                                                {
+                                                    "value": "黑色",
+                                                    "image_url": "https://example.com/images/black.jpg",
+                                                    "sort": 1
+                                                },
+                                                {
+                                                    "value": "白色",
+                                                    "image_url": "https://example.com/images/white.jpg",
+                                                    "sort": 2
+                                                }
+                                            ]
+                                        }
+                                    ],
+                                    "skus": [
+                                        {
+                                            "is_default": 1,
+                                            "name": "接口测试商品 黑色",
+                                            "image_url": "https://example.com/images/black.jpg",
+                                            "sale_price": 5999,
+                                            "cost_price": 5000,
+                                            "strike_price": 6999,
+                                            "stock": 100,
+                                            "weight": 0.5,
+                                            "volume": 0.01,
+                                            "status": 1,
+                                            "sort": 1,
+                                            "sku_spec": [
+                                                {
+                                                    "id": "tmp_0_0",
+                                                    "spec_value_name": "黑色"
+                                                }
+                                            ]
+                                        }
+                                    ]
+                                }
+                            },
+                            "example": {
+                                "spu": {
+                                    "product_name": "接口测试商品_20261019",
+                                    "product_short_name": "测试商品",
+                                    "product_description": "用于接口自动化测试的商品数据",
+                                    "brand_id": 1,
+                                    "spec_template_id": 1,
+                                    "slider_images": [
+                                        "https://example.com/images/mate70-1.jpg"
+                                    ],
+                                    "video_url": "https://example.com/videos/mate70.mp4",
+                                    "video_cover_url": "https://example.com/images/mate70-cover.jpg",
+                                    "status": 1,
+                                    "sort": 99
+                                },
+                                "category_ids": [
+                                    1
+                                ],
+                                "detail": {
+                                    "detail_html": "<p>接口测试商品详情</p>",
+                                    "mobile_detail_html": "<p>接口测试商品详情</p>"
+                                },
+                                "specs": [
+                                    {
+                                        "name": "颜色",
+                                        "is_image_required": 0,
+                                        "sort": 1,
+                                        "values": [
+                                            {
+                                                "value": "黑色",
+                                                "image_url": "https://example.com/images/black.jpg",
+                                                "sort": 1
+                                            },
+                                            {
+                                                "value": "白色",
+                                                "image_url": "https://example.com/images/white.jpg",
+                                                "sort": 2
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "skus": [
+                                    {
+                                        "is_default": 1,
+                                        "name": "接口测试商品 黑色",
+                                        "image_url": "https://example.com/images/black.jpg",
+                                        "sale_price": 5999,
+                                        "cost_price": 5000,
+                                        "strike_price": 6999,
+                                        "stock": 100,
+                                        "weight": 0.5,
+                                        "volume": 0.01,
+                                        "status": 1,
+                                        "sort": 1,
+                                        "sku_spec": [
+                                            {
+                                                "id": "tmp_0_0",
+                                                "spec_value_name": "黑色"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/商品管理"
+            },
+            "delete": {
+                "tags": [
+                    "商家商品管理"
+                ],
+                "summary": "删除商品",
+                "operationId": "shop.product.destroy",
+                "parameters": [
+                    {
+                        "name": "force_delete",
+                        "in": "query",
+                        "required": false,
+                        "description": "是否彻底删除（1 是，0 否）",
+                        "schema": {
+                            "type": "integer",
+                            "example": 0
+                        },
+                        "style": "form",
+                        "explode": true
+                    },
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.product.destroy）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.product.destroy\n支持逗号分隔批量删除，ID 通过请求体 ids 传入。",
+                "x-apifox-folder": "商家端/商品管理",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "ids"
+                                ],
+                                "properties": {
+                                    "ids": {
+                                        "type": "string",
+                                        "description": "要操作的 ID，多个用英文逗号分隔",
+                                        "example": "1,2,3"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/shop/v1/product/status": {
+            "put": {
+                "tags": [
+                    "商家商品管理"
+                ],
+                "summary": "编辑状态",
+                "operationId": "shop.product.updateStatus",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.product.updateStatus）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.product.updateStatus",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "ids": {
+                                        "type": "string",
+                                        "description": "ID不能为空",
+                                        "example": "示例"
+                                    },
+                                    "status": {
+                                        "type": "integer",
+                                        "description": "状态不能为空",
+                                        "example": 1
+                                    }
+                                },
+                                "required": [
+                                    "ids",
+                                    "status"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/商品管理"
+            }
+        },
+        "/shop/v1/product/restore": {
+            "put": {
+                "tags": [
+                    "商家商品管理"
+                ],
+                "summary": "恢复商品",
+                "operationId": "shop.product.restore",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.product.restore）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.product.restore",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "ids": {
+                                        "type": "string",
+                                        "description": "ID不能为空",
+                                        "example": "示例"
+                                    }
+                                },
+                                "required": [
+                                    "ids"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/商品管理"
+            }
+        },
+        "/shop/v1/product/update-category": {
+            "put": {
+                "tags": [
+                    "商家商品管理"
+                ],
+                "summary": "批量编辑分类",
+                "operationId": "shop.product.updateCategory",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.product.updateCategory）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.product.updateCategory",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "ids": {
+                                        "type": "string",
+                                        "example": "示例"
+                                    },
+                                    "category_ids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        },
+                                        "example": [
+                                            1
+                                        ]
+                                    },
+                                    "is_override": {
+                                        "type": "integer",
+                                        "example": 0
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/商品管理"
+            }
+        },
+        "/shop/v1/product/{id}": {
+            "put": {
+                "tags": [
+                    "商家商品管理"
+                ],
+                "summary": "修改商品",
+                "operationId": "shop.product.update",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "资源 ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.product.update）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.product.update",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "spu": {
+                                        "type": "object",
+                                        "description": "SPU 信息不能为空",
+                                        "properties": {
+                                            "id": {
+                                                "type": "integer",
+                                                "example": 1
+                                            },
+                                            "product_name": {
+                                                "type": "string",
+                                                "maxLength": 255,
+                                                "description": "请输入商品名称",
+                                                "example": "示例名称"
+                                            },
+                                            "product_short_name": {
+                                                "type": "string",
+                                                "maxLength": 255,
+                                                "example": "示例名称"
+                                            },
+                                            "product_description": {
+                                                "type": "string",
+                                                "maxLength": 1000,
+                                                "example": "示例"
+                                            },
+                                            "brand_id": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "example": 1
+                                            },
+                                            "spec_template_id": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "example": 1
+                                            },
+                                            "slider_images": {
+                                                "type": "array",
+                                                "minItems": 1,
+                                                "description": "请上传至少一张商品轮播图",
+                                                "example": [],
+                                                "items": {
+                                                    "format": "uri",
+                                                    "type": "string",
+                                                    "description": "请上传至少一张商品轮播图",
+                                                    "example": "https://example.com/image.jpg"
+                                                }
+                                            },
+                                            "video_url": {
+                                                "type": "string",
+                                                "example": "https://example.com/image.jpg"
+                                            },
+                                            "video_cover_url": {
+                                                "type": "string",
+                                                "example": "https://example.com/image.jpg"
+                                            },
+                                            "status": {
+                                                "enum": [
+                                                    0,
+                                                    1,
+                                                    2
+                                                ],
+                                                "type": "integer",
+                                                "example": 0
+                                            },
+                                            "sort": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "example": 1
+                                            }
+                                        },
+                                        "required": [
+                                            "product_name",
+                                            "slider_images",
+                                            "status"
+                                        ]
+                                    },
+                                    "category_ids": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "description": "请选择商品分类",
+                                        "example": [],
+                                        "items": {
+                                            "type": "integer",
+                                            "description": "选中的某个分类不存在",
+                                            "example": 1
+                                        }
+                                    },
+                                    "detail": {
+                                        "type": "object",
+                                        "properties": {
+                                            "detail_html": {
+                                                "type": "string",
+                                                "example": "示例"
+                                            },
+                                            "mobile_detail_html": {
+                                                "type": "string",
+                                                "example": "示例"
+                                            }
+                                        }
+                                    },
+                                    "specs": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "description": "请配置商品规格",
+                                        "example": [],
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "oneOf": [
+                                                        {
+                                                            "type": "integer"
+                                                        },
+                                                        {
+                                                            "type": "string"
+                                                        }
+                                                    ],
+                                                    "description": "真实数据库 ID（纯数字，编辑已存在记录）或临时 ID（含非数字字符，新增记录），两者都不传视为新增"
+                                                },
+                                                "name": {
+                                                    "type": "string",
+                                                    "maxLength": 64,
+                                                    "description": "规格名称不能为空",
+                                                    "example": "示例名称"
+                                                },
+                                                "is_image_required": {
+                                                    "enum": [
+                                                        0,
+                                                        1
+                                                    ],
+                                                    "type": "integer",
+                                                    "example": 0
+                                                },
+                                                "sort": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "example": 1
+                                                },
+                                                "values": {
+                                                    "type": "array",
+                                                    "minItems": 1,
+                                                    "description": "每个规格项下必须至少有一个规格值",
+                                                    "example": [],
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "id": {
+                                                                "oneOf": [
+                                                                    {
+                                                                        "type": "integer"
+                                                                    },
+                                                                    {
+                                                                        "type": "string"
+                                                                    }
+                                                                ],
+                                                                "description": "真实数据库 ID 或临时 ID（需含非数字字符），临时 ID 仅本次请求内有效"
+                                                            },
+                                                            "value": {
+                                                                "type": "string",
+                                                                "maxLength": 64,
+                                                                "description": "规格值文本不能为空",
+                                                                "example": "示例"
+                                                            },
+                                                            "image_url": {
+                                                                "type": "string",
+                                                                "example": "https://example.com/image.jpg"
+                                                            },
+                                                            "sort": {
+                                                                "type": "integer",
+                                                                "minimum": 0,
+                                                                "example": 1
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "value"
+                                                        ]
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "name",
+                                                "is_image_required",
+                                                "values"
+                                            ]
+                                        }
+                                    },
+                                    "skus": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "description": "至少需要包含一个 SKU",
+                                        "example": [],
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "is_default": {
+                                                    "enum": [
+                                                        0,
+                                                        1
+                                                    ],
+                                                    "type": "integer",
+                                                    "example": 0
+                                                },
+                                                "name": {
+                                                    "type": "string",
+                                                    "maxLength": 255,
+                                                    "example": "示例名称"
+                                                },
+                                                "image_url": {
+                                                    "type": "string",
+                                                    "example": "https://example.com/image.jpg"
+                                                },
+                                                "sale_price": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "description": "SKU 销售价不能为空",
+                                                    "example": 0
+                                                },
+                                                "cost_price": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "example": 0
+                                                },
+                                                "strike_price": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "example": 0
+                                                },
+                                                "stock": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "description": "SKU 库存不能为空",
+                                                    "example": 1
+                                                },
+                                                "weight": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "example": 0
+                                                },
+                                                "volume": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "example": 0
+                                                },
+                                                "status": {
+                                                    "enum": [
+                                                        0,
+                                                        1
+                                                    ],
+                                                    "type": "integer",
+                                                    "example": 0
+                                                },
+                                                "sort": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "example": 1
+                                                },
+                                                "sku_spec": {
+                                                    "type": "array",
+                                                    "minItems": 1,
+                                                    "description": "SKU 规格值绑定。每项 id 为规格值的真实数据库 ID（整数）或临时 ID（含字母的字符串）；必须覆盖所有规格项，且每个规格项恰好一个值。spec_value_name 可选，传了会与提交的规格值文本比对",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "id": {
+                                                                "oneOf": [
+                                                                    {
+                                                                        "type": "integer"
+                                                                    },
+                                                                    {
+                                                                        "type": "string"
+                                                                    }
+                                                                ],
+                                                                "description": "规格值真实 ID 或临时 ID"
+                                                            },
+                                                            "spec_value_name": {
+                                                                "type": "string",
+                                                                "maxLength": 64,
+                                                                "description": "规格值文本，可选；传了则做一致性校验，不一致说明前端数据已过期"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id"
+                                                        ]
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "is_default",
+                                                "name",
+                                                "sale_price",
+                                                "stock",
+                                                "status",
+                                                "sku_spec"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "spu",
+                                    "category_ids",
+                                    "specs",
+                                    "skus"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/商品管理"
+            },
+            "get": {
+                "tags": [
+                    "商家商品管理"
+                ],
+                "summary": "详情",
+                "operationId": "shop.product.show",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "资源 ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": {
+                                        "id": 10,
+                                        "spu_code": "10086476013098",
+                                        "product_name": "HUAWEI Mate 80 Pro",
+                                        "product_short_name": "Mate 80 Pro",
+                                        "product_description": "第二代红枫影像，鸿蒙 AI，户外探索模式",
+                                        "brand_id": 1,
+                                        "slider_images": [
+                                            "https://cdn.example.com/images/m80-1.png",
+                                            "https://cdn.example.com/images/m80-2.png"
+                                        ],
+                                        "video_url": "",
+                                        "video_cover_url": "",
+                                        "spec_template_id": 0,
+                                        "default_sku_id": 112,
+                                        "default_sku_sale_price": "6999.00",
+                                        "default_sku_stock": 0,
+                                        "default_sku_image_url": "https://cdn.example.com/images/m80-default.png",
+                                        "min_sale_price": "6999.00",
+                                        "max_sale_price": "8999.00",
+                                        "total_stock": 100,
+                                        "total_sales": 0,
+                                        "status": 1,
+                                        "sort": 1,
+                                        "created_by": 7,
+                                        "updated_by": 7,
+                                        "deleted_at": null,
+                                        "created_at": "2026-09-23 11:57:34",
+                                        "updated_at": "2026-10-12 11:50:51",
+                                        "created_at_ts": 1790135854,
+                                        "updated_at_ts": 1791777051,
+                                        "brand": {
+                                            "id": 1,
+                                            "name": "华为",
+                                            "logo": "https://cdn.example.com/brand/1.ico",
+                                            "sort": 0,
+                                            "status": 1,
+                                            "created_at": "2026-09-22 11:35:18",
+                                            "updated_at": "2026-09-22 11:35:18",
+                                            "created_at_ts": 1790048118,
+                                            "updated_at_ts": 1790048118
+                                        },
+                                        "creator": {
+                                            "id": 7,
+                                            "name": "admin",
+                                            "username": "admin",
+                                            "phone": "18888888888",
+                                            "email": "",
+                                            "status": 1,
+                                            "role_ids": "16",
+                                            "avatar": "https://cdn.example.com/avatar/7.jpg",
+                                            "created_at": "2026-06-13T03:29:38.000000Z",
+                                            "updated_at": "2026-09-15T09:17:11.000000Z"
+                                        },
+                                        "detail": {
+                                            "id": 10,
+                                            "owner_type": "spu",
+                                            "owner_id": 10,
+                                            "detail_html": "<div class=\"richTextContent\"><p>商品详情富文本 HTML</p></div>",
+                                            "mobile_detail_html": "<div class=\"richTextContent\"><p>移动端详情富文本 HTML</p></div>",
+                                            "created_at": "2026-09-23 11:57:34",
+                                            "updated_at": "2026-09-23 11:57:34",
+                                            "created_at_ts": 1790135854,
+                                            "updated_at_ts": 1790135854
+                                        },
+                                        "updater": {
+                                            "id": 7,
+                                            "name": "admin",
+                                            "username": "admin",
+                                            "phone": "18888888888",
+                                            "email": "",
+                                            "status": 1,
+                                            "role_ids": "16",
+                                            "avatar": "https://cdn.example.com/avatar/7.jpg",
+                                            "created_at": "2026-06-13T03:29:38.000000Z",
+                                            "updated_at": "2026-09-15T09:17:11.000000Z"
+                                        },
+                                        "categories": [
+                                            {
+                                                "id": 14,
+                                                "category_name": "Mate 系列",
+                                                "parent_id": 13,
+                                                "icon": "",
+                                                "status": 1,
+                                                "is_home": 0,
+                                                "sort": 2,
+                                                "created_at": "2026-09-22 11:36:33",
+                                                "updated_at": "2026-10-13 10:04:04",
+                                                "created_at_ts": 1790048193,
+                                                "updated_at_ts": 1791857044,
+                                                "pivot": {
+                                                    "spu_id": 10,
+                                                    "category_id": 14
+                                                }
+                                            }
+                                        ],
+                                        "specs": [
+                                            {
+                                                "id": 22,
+                                                "spu_id": 10,
+                                                "name": "颜色",
+                                                "is_image_required": 1,
+                                                "sort": 1,
+                                                "created_at": "2026-09-23 11:57:34",
+                                                "updated_at": "2026-10-19 17:33:48",
+                                                "created_at_ts": 1790135854,
+                                                "updated_at_ts": 1792402428,
+                                                "values": [
+                                                    {
+                                                        "id": 63,
+                                                        "spu_id": 10,
+                                                        "spec_id": 22,
+                                                        "value": "晨曦金",
+                                                        "image_url": "https://cdn.example.com/spec/63.png",
+                                                        "sort": 1,
+                                                        "created_at": "2026-09-23 11:57:34",
+                                                        "updated_at": "2026-10-19 17:33:48",
+                                                        "created_at_ts": 1790135854,
+                                                        "updated_at_ts": 1792402428
+                                                    },
+                                                    {
+                                                        "id": 64,
+                                                        "spu_id": 10,
+                                                        "spec_id": 22,
+                                                        "value": "曜石黑",
+                                                        "image_url": "",
+                                                        "sort": 2,
+                                                        "created_at": "2026-09-23 11:57:34",
+                                                        "updated_at": "2026-09-23 11:57:34",
+                                                        "created_at_ts": 1790135854,
+                                                        "updated_at_ts": 1790135854
+                                                    }
+                                                ]
+                                            }
+                                        ],
+                                        "skus": [
+                                            {
+                                                "id": 112,
+                                                "spu_id": 10,
+                                                "sku_code": "2601010586419",
+                                                "name": "HUAWEI Mate 80 Pro 12GB+256GB 晨曦金",
+                                                "is_default": 1,
+                                                "spec_hash": "b431c7bc1d581cd1962de1a73fe6b2748a1305c4ddd5fee50453df15d98390e4",
+                                                "image_url": "https://cdn.example.com/images/m80-default.png",
+                                                "sale_price": "6999.00",
+                                                "cost_price": "0.00",
+                                                "strike_price": "7999.00",
+                                                "stock": 100,
+                                                "locked_stock": 0,
+                                                "sales": 0,
+                                                "weight": "3.000",
+                                                "volume": "2.0000",
+                                                "status": 1,
+                                                "sort": 1,
+                                                "created_by": 0,
+                                                "updated_by": 7,
+                                                "created_at": "2026-09-23 11:57:34",
+                                                "updated_at": "2026-10-19 10:32:20",
+                                                "created_at_ts": 1790135854,
+                                                "updated_at_ts": 1792377140,
+                                                "sku_specs": [
+                                                    {
+                                                        "spec_id": 22,
+                                                        "spec_name": "颜色",
+                                                        "spec_value_id": 63,
+                                                        "spec_value": "晨曦金"
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.product.show）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.product.show。返回 SPU 详情及关联数据：brand 品牌、creator/updater 操作人、detail 详情富文本、categories 分类、specs 规格树（含 values）、skus SKU 列表。每个 SKU 只输出 sku_specs 规格列表（[{spec_id, spec_name, spec_value_id, spec_value}]），不再输出 spec_values 规格值关联与 spec_json 字段。",
+                "x-apifox-folder": "商家端/商品管理"
             }
         },
         "/shop/v1/operation-log": {

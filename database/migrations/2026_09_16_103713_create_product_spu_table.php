@@ -14,6 +14,7 @@ return new class extends Migration
         Schema::create('product_spu', function (Blueprint $table) {
             $table->id();
             $table->string('spu_code', 64)->comment('SPU编码');
+            $table->foreignId('shop_id')->constrained('shop')->nullable()->comment('店铺ID');
             $table->string('product_name', 128)->comment('产品名称');
             $table->string('product_short_name', 128)->comment('产品简短名称');
             $table->string('product_description', 255)->nullable()->comment('产品描述');
@@ -31,6 +32,10 @@ return new class extends Migration
             $table->integer('total_stock')->comment('总库存');
             $table->bigInteger('total_sales')->default(0)->comment('总销量');
             $table->tinyInteger('status')->default(0)->comment('状态 0: 草稿 1: 上架 2: 下架');
+            $table->tinyInteger('audit_status')->default(0)->comment('审核状态 0: 待审核 1: 审核通过 2: 审核拒绝 3: 撤销审核');
+            $table->string('audit_remark', 255)->default('')->comment('审核备注');
+            $table->unsignedBigInteger('auditor_id')->nullable()->comment('审核管理员ID');
+            $table->timestamp('audited_at')->nullable()->comment('审核时间');
             $table->integer('sort')->default(0)->comment('排序');
             $table->bigInteger('created_by')->comment('创建人');
             $table->bigInteger('updated_by')->comment('更新人');
@@ -38,6 +43,8 @@ return new class extends Migration
             $table->softDeletes();
 
             $table->timestamps();
+
+            $table->index(['shop_id'], 'idx_shop_id');
         });
     }
 
