@@ -100,6 +100,11 @@ class UserController extends Controller
             return ApiResponse::error('用户不存在');
         }
 
+        // 内置管理员账号禁止被其他账号编辑，本人可在个人信息页修改自己
+        if ($this->isProtectedAdmin($user) && $user->id !== $request->user()->id) {
+            return ApiResponse::error('不允许编辑管理员账号');
+        }
+
         $data = [
             'name' => $request->nickname,
             'username' => $request->username,
@@ -153,6 +158,13 @@ class UserController extends Controller
             return ApiResponse::error('参数错误');
         }
 
+        // 内置管理员账号禁止删除
+        $hasAdmin = User::with('roles')->whereIn('id', $ids)->get()
+            ->contains(fn (User $user) => $this->isProtectedAdmin($user));
+        if ($hasAdmin) {
+            return ApiResponse::error('不允许删除管理员账号');
+        }
+
         // 批量删除失败时无法定位到单个用户，失败日志用 ID 串记录 target_name
         $this->transactionWithLog([
             'module'      => 'user',
@@ -186,6 +198,14 @@ class UserController extends Controller
         });
 
         return ApiResponse::success([], '删除成功');
+    }
+
+    /**
+     * 是否为受保护的内置管理员账号（禁止被其他账号编辑、删除）
+     */
+    private function isProtectedAdmin(User $user): bool
+    {
+        return $user->username === 'admin' || $user->hasRole('超级管理员');
     }
 
     /**

@@ -63,15 +63,32 @@ class UserController extends Controller
         return ApiResponse::success([]);
     }
 
-    /** 编辑员工 */
+    /** 编辑员工（同时支持登录者修改本人信息） */
     public function update(Request $request, int $id)
     {
         $user = $request->user();
         $parent_id = $user->parent_id ?? $user->id;
-        $data = $this->validateData($request);
-        $shopAdmin = ShopAdmin::where('id', $id)->where('parent_id', $parent_id)->first();
+
+        // 允许编辑当前主账号下的员工；编辑本人时不限制 parent_id（主账号 parent_id 为空）
+        $shopAdmin = ShopAdmin::where('id', $id)
+            ->where(function ($query) use ($parent_id, $user, $id) {
+                $query->where('parent_id', $parent_id);
+                if ($user->id === $id) {
+                    $query->orWhere('id', $id);
+                }
+            })
+            ->first();
         if (!$shopAdmin) {
             return ApiResponse::error('员工不存在');
+        }
+
+        $isSelf = $shopAdmin->id === $user->id;
+        $data = $this->validateData($request, $isSelf);
+        // 修改本人信息时保留原有归属、角色与状态（主账号无角色 role_id=0）
+        if ($isSelf) {
+            $data['parent_id'] = $shopAdmin->parent_id;
+            $data['role_id'] = $shopAdmin->role_id;
+            $data['status'] = (int) $shopAdmin->status;
         }
 
         $this->transactionWithLog([
@@ -208,8 +225,10 @@ class UserController extends Controller
 
     /**
      * 校验并格式化请求数据
+     *
+     * @param bool $isSelf 是否登录者修改本人信息（主账号无角色，不校验 role_id）
      */
-    private function validateData(Request $request): array
+    private function validateData(Request $request, bool $isSelf = false): array
     {
         $user = $request->user();
         $parent_id = $user->parent_id ?? $user->id;
@@ -225,14 +244,16 @@ class UserController extends Controller
                 Rule::unique('shop_admin', 'username')
                     ->ignore($request->route('id'))
             ],
-            'role_id'          => [
-                'required',
-                'integer',
-                Rule::exists('roles', 'id')
-                    ->where(function ($query) use ($shop_id) {
-                        $query->where('guard_name', 'shop')->where('shop_id', $shop_id);
-                    }),
-            ],
+            'role_id'          => $isSelf
+                ? ['nullable', 'integer']
+                : [
+                    'required',
+                    'integer',
+                    Rule::exists('roles', 'id')
+                        ->where(function ($query) use ($shop_id) {
+                            $query->where('guard_name', 'shop')->where('shop_id', $shop_id);
+                        }),
+                ],
             'password' => [
                 $request->isMethod('POST') ? 'required' : 'sometimes',
                 'nullable',
@@ -247,7 +268,7 @@ class UserController extends Controller
             'contact_phone'    => $validated['contact_phone'],
             'username'         => $validated['username'],
             'parent_id'        => $parent_id,
-            'role_id'          => $validated['role_id'],
+            'role_id'          => $validated['role_id'] ?? 0,
             'status'           => $validated['status'],
         ];
         if (!empty($validated['password'] ?? null)) {

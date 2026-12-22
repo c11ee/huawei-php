@@ -143,6 +143,8 @@ class AuthController extends Controller
             'id' => $admin->id,
             'user_type' => 'shop',
             'username' => $admin->username,
+            'contact_phone' => $admin->contact_phone,
+            'role_id' => (int) $admin->role_id,
             'shop_id' => $admin->shop?->id,
             'shop_name' => $admin->shop?->shop_name,
             'status' => $admin->status,

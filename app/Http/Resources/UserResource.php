@@ -30,7 +30,8 @@ class UserResource extends JsonResource
             'phone' => $this->phone,
             'avatar' => $this->avatar,
             'status' => $this->status,
-            'role_ids' => $this->role_ids,
+            // 角色 ID 从 spatie 关联读取，旧 role_ids 字段不再维护
+            'role_ids' => $this->roles->pluck('id')->implode(','),
             'role_names' => $this->roles->pluck('name')->implode(','),
             'created_at' => $this->created_at->format('Y-m-d H:i:s'),
             'updated_at' => $this->updated_at->format('Y-m-d H:i:s'),
