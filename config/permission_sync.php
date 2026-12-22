@@ -268,6 +268,7 @@ return [
         'attachment.index'  => '文件列表',
         'attachment.destroy'  => '文件删除',
         'attachment.restore'  => '文件还原',
+        'attachment.upload'  => '文件上传',
         'user.permissions'  => '用户权限',
         'attachment.updateFolderId'  => '批量修改文件夹绑定',
         // 商家端文件夹与附件权限按钮
@@ -278,6 +279,7 @@ return [
         'shop.attachment.index'  => '文件列表',
         'shop.attachment.destroy'  => '文件删除',
         'shop.attachment.restore'  => '文件还原',
+        'shop.attachment.upload'  => '文件上传',
         'shop.attachment.updateFolderId'  => '批量修改文件夹绑定',
         'product.index'  => '商品列表',
         'product.updateCategory'  => '批量修改分类',

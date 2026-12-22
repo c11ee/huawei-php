@@ -6648,17 +6648,42 @@
                 "x-apifox-folder": "后台/用户配置"
             }
         },
-        "/admin/v1/common/upload": {
+        "/admin/v1/attachment/upload": {
             "post": {
                 "tags": [
                     "附件管理"
                 ],
                 "summary": "上传文件",
                 "operationId": "attachment.upload",
-                "parameters": [],
+                "description": "需要权限：attachment.upload\n后台附件上传，文件保存到 public 磁盘，source 用于标记来源。上传人取当前登录用户。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/AdminAuthorization"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 attachment.upload）",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6694,10 +6719,6 @@
                                         "type": "string",
                                         "description": "请选择要上传的文件"
                                     },
-                                    "user_id": {
-                                        "type": "integer",
-                                        "example": 7
-                                    },
                                     "source": {
                                         "type": "string",
                                         "maxLength": 20,
@@ -6707,9 +6728,7 @@
                                 },
                                 "required": [
                                     "folder_id",
-                                    "file",
-                                    "user_id",
-                                    "source"
+                                    "file"
                                 ]
                             }
                         }
@@ -8053,11 +8072,6 @@
                                         "format": "binary",
                                         "type": "string",
                                         "description": "请选择要上传的文件"
-                                    },
-                                    "user_id": {
-                                        "type": "integer",
-                                        "description": "用户 ID",
-                                        "example": 7
                                     },
                                     "source": {
                                         "type": "string",
@@ -14332,6 +14346,96 @@
                                         "type": "integer",
                                         "example": 0
                                     }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/附件管理"
+            }
+        },
+        "/shop/v1/attachment/upload": {
+            "post": {
+                "tags": [
+                    "商家附件管理"
+                ],
+                "summary": "上传文件",
+                "operationId": "shop.attachment.upload",
+                "description": "需要权限：shop.attachment.upload\n商家端通用文件上传，复用附件上传接口。文件保存到 public 磁盘，source 用于标记来源。上传人取当前登录用户。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "folder_id": {
+                                        "type": "integer",
+                                        "description": "附件文件夹 ID",
+                                        "example": 0
+                                    },
+                                    "file": {
+                                        "format": "binary",
+                                        "type": "string",
+                                        "description": "请选择要上传的文件"
+                                    },
+                                    "source": {
+                                        "type": "string",
+                                        "maxLength": 20,
+                                        "description": "来源（如 shop）",
+                                        "example": "shop"
+                                    }
+                                },
+                                "required": [
+                                    "folder_id",
+                                    "file"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.attachment.upload）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
                                 }
                             }
                         }

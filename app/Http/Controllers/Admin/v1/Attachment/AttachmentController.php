@@ -115,7 +115,6 @@ class AttachmentController extends Controller
         $request->validate([
             'folder_id' => 'required|integer',
             'file'      => 'required|file|max:51200', // 限制最大 50MB
-            'user_id'   => 'required|integer',
             'source'    => 'string|max:20'
         ]);
 
@@ -147,7 +146,7 @@ class AttachmentController extends Controller
                 'description' => '上传附件',
             ], function () use ($request, $file, $filePath, $fileUrl, &$attachment, $shopId) {
                 $attachment = Attachment::create([
-                    'user_id'       => (int) $request->input('user_id', 0),
+                    'user_id'       => (int) $request->user()->id,
                     'folder_id'     => (int) $request->input('folder_id', 0),
                     'source'        => $request->input('source', 'admin'),
                     'original_name' => $file->getClientOriginalName(),

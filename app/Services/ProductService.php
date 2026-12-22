@@ -26,12 +26,16 @@ class ProductService
     /**
      * 保存商品 (新增/编辑)
      */
-    public function saveProduct(array $data, ?string $id = null): ProductSpu
+    public function saveProduct(array $data, ?int $shopId = null, ?string $id = null): ProductSpu
     {
-        return DB::transaction(function () use ($data, $id) {
+        return DB::transaction(function () use ($data, $shopId, $id) {
             $userId = Auth::id() ?? 0;
             $spuId  = $id ?? null;
             $isEdit = !empty($spuId);
+
+            // 编辑模式：记录旧审核状态与旧核心字段快照，保存后用于判断审核状态与上下架处理
+            $oldAuditStatus  = 0;
+            $oldCoreSnapshot = null;
 
             // ==========================================
             // 1. 处理 SPU 主表
@@ -48,13 +52,20 @@ class ProductService
                 'status'              => $data['spu']['status'] ?? 0,
                 'sort'                => $data['spu']['sort'] ?? 0,
                 'updated_by'          => $userId,
+                'shop_id'             => $shopId,
             ];
 
             if ($isEdit) {
                 // 编辑时不传 spu_code，保留原编码
                 $spu = ProductSpu::findOrFail($spuId);
+                // 记录旧审核状态：编辑后按核心字段是否变更决定是否重新进入待审核
+                $oldAuditStatus = (int) $spu->audit_status;
+                // 记录旧核心字段快照：保存完成后与新快照比对，精确判断核心字段是否变化
+                $oldCoreSnapshot = $this->auditCoreSnapshot($spu);
                 $spu->update($spuPayload);
             } else {
+                // 新增商品：无条件进入待审核，并默认下架（忽略前端传入的 status）
+                $spuPayload = array_merge($spuPayload, $this->pendingAuditPayload(), ['status' => 2]);
                 $spuPayload['spu_code']               = $this->generateUniqueCode();
                 $spuPayload['created_by']             = $userId;
                 $spuPayload['default_sku_id']         = 0;
@@ -290,14 +301,30 @@ class ProductService
             // ==========================================
             $this->syncSpuAggregates((int) $spu->id, $skuSpecImages);
 
-            // 被拒绝的商品修改内容后重新进入待审核
-            if ((int) $spu->audit_status === 2) {
-                $spu->update([
-                    'audit_status' => 0,
-                    'audit_remark' => '',
-                    'auditor_id'   => null,
-                    'audited_at'   => null,
-                ]);
+            // ==========================================
+            // 7. 编辑模式：按核心字段是否变更处理审核状态与上下架
+            // ==========================================
+            if ($isEdit) {
+                // 重新读取已落库的商品（含关联）生成新快照，与旧快照比对
+                $freshSpu    = ProductSpu::with(['categories', 'detail', 'specs.values', 'skus.specValues'])->findOrFail($spu->id);
+                $coreChanged = $this->auditCoreSnapshot($freshSpu) !== $oldCoreSnapshot;
+
+                $auditPayload = [];
+
+                if ($coreChanged) {
+                    // 核心字段变更：无论原状态是待审核/拒绝/通过/撤销，统一重新进入待审核并清空旧审核信息；
+                    // 重新审核期间强制下架，审核通过后才允许重新上架（撤销审核后修改商品也不能自动恢复销售）
+                    $auditPayload = $this->pendingAuditPayload();
+                    $auditPayload['status'] = 2;
+                } elseif ($oldAuditStatus !== 1) {
+                    // 仅编辑普通字段：不影响审核状态（含待审核期间继续编辑保持待审核）；
+                    // 但未审核通过（待审核/审核拒绝/撤销审核）时禁止上架
+                    $auditPayload['status'] = 2;
+                }
+
+                if ($auditPayload !== []) {
+                    $spu->update($auditPayload);
+                }
             }
 
             return $spu->refresh()->load(['skus.specValues.spec', 'categories', 'detail', 'specs.values']);
@@ -355,6 +382,107 @@ class ProductService
         }
 
         $spu->update($payload);
+    }
+
+    /**
+     * 待审核状态字段：进入/重新进入待审核时统一重置审核信息
+     */
+    private function pendingAuditPayload(): array
+    {
+        return [
+            'audit_status' => 0,
+            'audit_remark' => '',
+            'auditor_id'   => null,
+            'audited_at'   => null,
+        ];
+    }
+
+    /**
+     * 审核核心字段快照
+     *
+     * 核心字段 = 影响消费者展示/购买决策的商品内容：
+     * SPU 名称/简述/描述/品牌/规格模板/轮播图/视频、分类、详情、规格项与规格值、
+     * SKU 规格组合/名称/图片/售价/划线价/默认标记/重量/体积。
+     * 普通字段（status、sort、SKU 库存/成本价/启用状态/排序等）变化不会触发重新审核。
+     */
+    private function auditCoreSnapshot(ProductSpu $spu): array
+    {
+        $spu->load(['categories', 'detail', 'specs.values', 'skus.specValues']);
+
+        // 分类 ID 排序后比较，避免关联同步顺序不同造成误判
+        $categoryIds = $spu->categories
+            ->pluck('id')
+            ->map(fn($id) => (int) $id)
+            ->sort()
+            ->values()
+            ->all();
+
+        // 规格项及规格值（按 ID 排序，只比较影响展示的内容，不含排序字段）
+        $specs = [];
+        foreach ($spu->specs->sortBy('id') as $spec) {
+            $values = [];
+            foreach ($spec->values->sortBy('id') as $value) {
+                $values[(int) $value->id] = [
+                    'value'     => (string) ($value->value ?? ''),
+                    'image_url' => (string) ($value->image_url ?? ''),
+                ];
+            }
+            ksort($values);
+            $specs[(int) $spec->id] = [
+                'name'              => (string) ($spec->name ?? ''),
+                'is_image_required' => (int) $spec->is_image_required,
+                'values'            => $values,
+            ];
+        }
+        ksort($specs);
+
+        // SKU 核心内容（不含库存、成本价、启用状态、排序）
+        $skus = [];
+        foreach ($spu->skus->sortBy('id') as $sku) {
+            $specValueIds = $sku->specValues
+                ->map(fn($item) => (int) $item->id)
+                ->sort()
+                ->values()
+                ->all();
+
+            $skus[(int) $sku->id] = [
+                'name'           => (string) ($sku->name ?? ''),
+                'is_default'     => (int) $sku->is_default,
+                'image_url'      => (string) ($sku->image_url ?? ''),
+                'sale_price'     => $this->normalizeDecimal($sku->sale_price, 2),
+                'strike_price'   => $this->normalizeDecimal($sku->strike_price, 2),
+                'weight'         => $this->normalizeDecimal($sku->weight, 3),
+                'volume'         => $this->normalizeDecimal($sku->volume, 4),
+                'spec_value_ids' => $specValueIds,
+            ];
+        }
+        ksort($skus);
+
+        return [
+            'spu' => [
+                'product_name'        => (string) ($spu->product_name ?? ''),
+                'product_short_name'  => (string) ($spu->product_short_name ?? ''),
+                'product_description' => (string) ($spu->product_description ?? ''),
+                'brand_id'            => (int) $spu->brand_id,
+                'spec_template_id'    => (int) $spu->spec_template_id,
+                'slider_images'       => array_map('strval', array_values((array) ($spu->slider_images ?? []))),
+                'video_url'           => (string) ($spu->video_url ?? ''),
+                'video_cover_url'     => (string) ($spu->video_cover_url ?? ''),
+            ],
+            'category_ids' => $categoryIds,
+            'detail'       => [
+                'detail_html'        => (string) ($spu->detail?->detail_html ?? ''),
+                'mobile_detail_html' => (string) ($spu->detail?->mobile_detail_html ?? ''),
+            ],
+            'specs' => $specs,
+            'skus'  => $skus,
+        ];
+    }
+
+    /** 统一小数格式，避免数据库 decimal 字符串与提交数值因格式差异被误判为变更 */
+    private function normalizeDecimal($value, int $decimals): string
+    {
+        return number_format((float) ($value ?? 0), $decimals, '.', '');
     }
 
     /** 真实数据库 ID: 正整数, 允许 null(未传 ID 视为新增) */

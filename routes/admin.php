@@ -80,6 +80,7 @@ Route::prefix('admin')->group(function () {
                 Route::delete('/', [AttachmentController::class, 'destroy'])->name('attachment.destroy')->middleware('can:attachment.destroy');
                 Route::put('/restore', [AttachmentController::class, 'restore'])->name('attachment.restore')->middleware('can:attachment.restore');
                 Route::put('/update-folder-id', [AttachmentController::class, 'updateFolderId'])->name('attachment.updateFolderId')->middleware('can:attachment.updateFolderId');
+                Route::post('/upload', [AttachmentController::class, 'upload'])->name('attachment.upload')->middleware('can:attachment.upload');
             });
 
             // 分类管理
@@ -141,8 +142,6 @@ Route::prefix('admin')->group(function () {
         Route::prefix('common')->group(function () {
             Route::get('/user-column-preference/{key}', [UserColumnPreferenceController::class, 'show'])->name('user-column-preference.show');
             Route::post('/user-column-preference', [UserColumnPreferenceController::class, 'store'])->name('user-column-preference.store');
-
-            Route::post('/upload', [AttachmentController::class, 'upload'])->name('attachment.upload');
         });
     });
 });

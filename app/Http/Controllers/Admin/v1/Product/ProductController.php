@@ -48,13 +48,22 @@ class ProductController extends Controller
         $order_by = $request->input('order_by', null);
         // 审核状态：0 待审核 / 1 审核通过 / 2 审核拒绝，空表示全部
         $auditStatus = $request->input('audit_status');
+        // 标识是否为审核页面
+        $isAuditPage = (int) $request->input('is_audit_page', 0);
 
         $query = ProductSpu::query()
             ->when($showTrashed, fn($query) => $query->onlyTrashed())
-            ->where('shop_id', $shopId)
+            // 系统端 $shopId 为 null 时不加店铺条件，查询全部商品；商家端仅查本店铺
+            ->when($shopId, fn($query) => $query->where('shop_id', $shopId))
             // 同时预加载平台与商家两组操作人关系，输出时由 withOperatorResources 按 shop_id 选择
             ->with('brand', 'creator', 'shopCreator', 'updater', 'shopUpdater', 'auditor', 'categories')
-            ->orderBy('sort');
+            // 排序：非审核页按 sort 升序，sort 一致时按提交时间倒序；审核页直接按提交时间倒序
+            ->when($isAuditPage === 0, function ($query) {
+                // 提交时间取 updated_at（最近一次保存/提交审核时间）
+                $query->orderBy('sort')->orderByDesc('updated_at');
+            }, function ($query) {
+                $query->orderByDesc('updated_at');
+            });
 
         // 状态筛选：0 也有意义，用 filled() 判断是否传值
         if ($request->filled('status')) {
@@ -91,17 +100,20 @@ class ProductController extends Controller
 
         $data = $this->withOperatorResources($products->items());
 
+        // 统计基础查询：与列表保持一致，系统端（$shopId 为 null）统计全部，商家端仅统计本店铺
+        $countQuery = fn() => ProductSpu::query()->when($shopId, fn($query) => $query->where('shop_id', $shopId));
+
         // 各状态数量同级
         $counts = [
-            'draft' => ProductSpu::where('status', 0)->count(),
-            'on_sale' => ProductSpu::where('status', 1)->count(),
-            'off_sale' => ProductSpu::where('status', 2)->count(),
-            'trashed' => ProductSpu::onlyTrashed()->count(),
+            'draft'    => $countQuery()->where('status', 0)->count(),
+            'on_sale'  => $countQuery()->where('status', 1)->count(),
+            'off_sale' => $countQuery()->where('status', 2)->count(),
+            'trashed'  => $countQuery()->onlyTrashed()->count(),
             // 审核状态数量（审核商品页分页签使用）
-            'pending' => ProductSpu::where('audit_status', 0)->count(),
-            'approved' => ProductSpu::where('audit_status', 1)->count(),
-            'rejected' => ProductSpu::where('audit_status', 2)->count(),
-            'revoked' => ProductSpu::where('audit_status', 3)->count(),
+            'pending'  => $countQuery()->where('audit_status', 0)->count(),
+            'approved' => $countQuery()->where('audit_status', 1)->count(),
+            'rejected' => $countQuery()->where('audit_status', 2)->count(),
+            'revoked'  => $countQuery()->where('audit_status', 3)->count(),
         ];
         return ApiResponse::success([
             'data'  => $data,
@@ -116,13 +128,16 @@ class ProductController extends Controller
      */
     public function store(ProductRequest $request)
     {
+        // 系统端返回 null，商家端返回所属店铺 ID
+        $shopId = $this->resolveShopId($request);
+
         $this->transactionWithLog([
             'module'      => 'product',
             'action'      => 'create',
             'target_type' => 'product_spu',
             'description' => '添加商品',
-        ], function () use ($request) {
-            $spu = $this->productService->saveProduct($request->validated());
+        ], function () use ($request, $shopId) {
+            $spu = $this->productService->saveProduct($request->validated(), $shopId);
 
             return [[
                 'target_id'   => $spu->id,
@@ -139,6 +154,8 @@ class ProductController extends Controller
      */
     public function update(ProductRequest $request, string $id)
     {
+        // 系统端返回 null，商家端返回所属店铺 ID
+        $shopId = $this->resolveShopId($request);
         // 更新前查询旧商品，用于生成变更前快照
         $oldProduct = ProductSpu::with(['categories', 'detail', 'specs.values', 'skus'])->find($id);
 
@@ -149,9 +166,9 @@ class ProductController extends Controller
             'target_id'   => $id,
             'target_name' => $oldProduct?->product_name ?? '',
             'description' => '更新商品',
-        ], function () use ($request, $id, $oldProduct) {
+        ], function () use ($request, $id, $oldProduct, $shopId) {
             $oldValues = $oldProduct ? $this->productSnapshot($oldProduct) : [];
-            $spu = $this->productService->saveProduct($request->validated(), $id);
+            $spu = $this->productService->saveProduct($request->validated(), $shopId, $id);
             $newValues = $this->productSnapshot($spu);
 
             // 只保留发生变化的 SKU，避免修改单个 SKU 时把全部 SKU 写入日志

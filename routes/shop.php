@@ -105,6 +105,7 @@ Route::prefix('shop')->group(function () {
                 Route::delete('/', [AttachmentController::class, 'destroy'])->name('shop.attachment.destroy')->middleware('can:shop.attachment.destroy');
                 Route::put('/restore', [AttachmentController::class, 'restore'])->name('shop.attachment.restore')->middleware('can:shop.attachment.restore');
                 Route::put('/update-folder-id', [AttachmentController::class, 'updateFolderId'])->name('shop.attachment.updateFolderId')->middleware('can:shop.attachment.updateFolderId');
+                Route::post('/upload', [AttachmentController::class, 'upload'])->name('shop.attachment.upload')->middleware('can:shop.attachment.upload');
             });
         });
     });
