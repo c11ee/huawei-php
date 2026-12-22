@@ -13,6 +13,7 @@ return new class extends Migration
     {
         Schema::create('attachment_folders', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('shop_id')->constrained('shop')->nullable()->comment('店铺ID');
             $table->unsignedBigInteger('user_id');
             $table->string('name');
             $table->unsignedBigInteger('parent_id')->default(0); // 0代表根目录
@@ -20,6 +21,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index('parent_id');
+            $table->index('shop_id', 'idx_shop_id');
         });
     }
 

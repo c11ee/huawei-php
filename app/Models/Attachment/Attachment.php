@@ -15,6 +15,7 @@ class Attachment extends BaseModel
      */
     protected $fillable = [
         'user_id',
+        'shop_id',
         'folder_id',
         'original_name',
         'file_path',

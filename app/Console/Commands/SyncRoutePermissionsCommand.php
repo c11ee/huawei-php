@@ -482,9 +482,9 @@ class SyncRoutePermissionsCommand extends Command
             $resource = substr($name, 0, $position);
             $action = substr($name, $position + 1);
 
-            // 将文件夹路由映射到附件管理
-            if ($resource === 'folder') {
-                $resource = 'attachment';
+            // 将文件夹路由映射到附件管理（含商家端 shop.folder）
+            if ($resource === 'folder' || $resource === 'shop.folder') {
+                $resource = $resource === 'shop.folder' ? 'shop.attachment' : 'attachment';
             }
 
             return ['resource' => $resource, 'action' => $action];

@@ -237,6 +237,15 @@ return [
                 'prefix' => 'shop/spec-template',
                 'parent' => 'product',
             ],
+
+            // 附件管理模块：文件夹与附件（与系统端 attachment 模块一致，直接作为模块）
+            'shop.attachment' => [
+                'label' => '附件管理',
+                'path' => '/attachment',
+                'icon' => 'ri:folder-2-line',
+                'sort' => 50,
+                'parent' => null,
+            ],
         ],
     ],
 
@@ -255,9 +264,21 @@ return [
         'folder.tree'   => '文件树',
         'folder.store'  => '文件添加',
         'folder.destroy'  => '文件删除',
+        'folder.update'  => '文件更新',
+        'attachment.index'  => '文件列表',
+        'attachment.destroy'  => '文件删除',
         'attachment.restore'  => '文件还原',
         'user.permissions'  => '用户权限',
         'attachment.updateFolderId'  => '批量修改文件夹绑定',
+        // 商家端文件夹与附件权限按钮
+        'shop.folder.tree'  => '文件树',
+        'shop.folder.store'  => '文件添加',
+        'shop.folder.destroy'  => '文件删除',
+        'shop.folder.update'  => '文件更新',
+        'shop.attachment.index'  => '文件列表',
+        'shop.attachment.destroy'  => '文件删除',
+        'shop.attachment.restore'  => '文件还原',
+        'shop.attachment.updateFolderId'  => '批量修改文件夹绑定',
         'product.index'  => '商品列表',
         'product.updateCategory'  => '批量修改分类',
         'product-audit.audit'  => '商品审核',

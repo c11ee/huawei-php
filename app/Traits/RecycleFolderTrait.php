@@ -11,13 +11,13 @@ trait RecycleFolderTrait
     /**
      * 获取文件夹及其所有子孙文件夹 id
      */
-    protected function folderIdsWithDescendants(array $ids): array
+    protected function folderIdsWithDescendants(array $ids, int $shopId): array
     {
         $result = $ids;
         $current = $ids;
 
         while ($current !== []) {
-            $children = Folder::whereIn('parent_id', $current)
+            $children = Folder::where('shop_id', $shopId)->whereIn('parent_id', $current)
                 ->whereNotIn('id', $result)
                 ->pluck('id')
                 ->toArray();
@@ -31,38 +31,38 @@ trait RecycleFolderTrait
     /**
      * 将文件夹及其子孙文件夹、内部附件移入回收站
      */
-    protected function moveFoldersToRecycle(array $folderIds): void
+    protected function moveFoldersToRecycle(array $folderIds, int $shopId): void
     {
-        $allFolderIds = $this->folderIdsWithDescendants($folderIds);
+        $allFolderIds = $this->folderIdsWithDescendants($folderIds, $shopId);
 
-        Folder::whereIn('id', $allFolderIds)->update(['recycle' => 1]);
-        Attachment::whereIn('folder_id', $allFolderIds)->update(['recycle' => 1]);
+        Folder::where('shop_id', $shopId)->whereIn('id', $allFolderIds)->update(['recycle' => 1]);
+        Attachment::where('shop_id', $shopId)->whereIn('folder_id', $allFolderIds)->update(['recycle' => 1]);
     }
 
     /**
      * 将文件夹及其子孙文件夹、内部附件从回收站还原
      */
-    protected function restoreFolders(array $folderIds): void
+    protected function restoreFolders(array $folderIds, int $shopId): void
     {
-        $allFolderIds = $this->folderIdsWithDescendants($folderIds);
+        $allFolderIds = $this->folderIdsWithDescendants($folderIds, $shopId);
 
-        Folder::whereIn('id', $allFolderIds)->update(['recycle' => 0]);
-        Attachment::whereIn('folder_id', $allFolderIds)->update(['recycle' => 0]);
+        Folder::where('shop_id', $shopId)->whereIn('id', $allFolderIds)->update(['recycle' => 0]);
+        Attachment::where('shop_id', $shopId)->whereIn('folder_id', $allFolderIds)->update(['recycle' => 0]);
     }
 
     /**
      * 永久删除文件夹及其子孙文件夹、内部附件(含物理文件)
      */
-    protected function permanentlyDeleteFolders(array $folderIds): void
+    protected function permanentlyDeleteFolders(array $folderIds, int $shopId): void
     {
-        $allFolderIds = $this->folderIdsWithDescendants($folderIds);
+        $allFolderIds = $this->folderIdsWithDescendants($folderIds, $shopId);
 
-        $attachments = Attachment::whereIn('folder_id', $allFolderIds)->get();
+        $attachments = Attachment::where('shop_id', $shopId)->whereIn('folder_id', $allFolderIds)->get();
         foreach ($attachments as $attachment) {
             Storage::disk('public')->delete($attachment->file_path);
         }
-        Attachment::whereIn('folder_id', $allFolderIds)->delete();
-        Folder::whereIn('id', $allFolderIds)->delete();
+        Attachment::where('shop_id', $shopId)->whereIn('folder_id', $allFolderIds)->delete();
+        Folder::where('shop_id', $shopId)->whereIn('id', $allFolderIds)->delete();
     }
 
     /**

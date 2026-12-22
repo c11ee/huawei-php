@@ -15,6 +15,7 @@ class Folder extends BaseModel
      */
     protected $fillable = [
         'user_id',
+        'shop_id',
         'name',
         'parent_id',
         'sort',

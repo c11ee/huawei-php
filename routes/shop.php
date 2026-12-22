@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Admin\v1\Attachment\AttachmentController;
+use App\Http\Controllers\Admin\v1\Attachment\FolderController;
 use App\Http\Controllers\Admin\v1\Product\BrandController;
 use App\Http\Controllers\Admin\v1\Product\CategoryController;
 use App\Http\Controllers\Admin\v1\Product\ProductController;
@@ -87,6 +89,22 @@ Route::prefix('shop')->group(function () {
                 Route::put('/{id}', [ProductController::class, 'update'])->name('shop.product.update')->middleware('can:shop.product.update');
                 Route::delete('/', [ProductController::class, 'destroy'])->name('shop.product.destroy')->middleware('can:shop.product.destroy');
                 Route::get('/{id}', [ProductController::class, 'show'])->name('shop.product.show')->middleware('can:shop.product.show');
+            });
+
+            // 文件夹管理
+            Route::prefix('folder')->group(function () {
+                Route::get('/tree', [FolderController::class, 'tree'])->name('shop.folder.tree')->middleware('can:shop.folder.tree');
+                Route::post('/', [FolderController::class, 'store'])->name('shop.folder.store')->middleware('can:shop.folder.store');
+                Route::delete('/', [FolderController::class, 'destroy'])->name('shop.folder.destroy')->middleware('can:shop.folder.destroy');
+                Route::put('/{id}', [FolderController::class, 'update'])->name('shop.folder.update')->middleware('can:shop.folder.update');
+            });
+
+            // 附件管理
+            Route::prefix('attachment')->group(function () {
+                Route::get('/', [AttachmentController::class, 'index'])->name('shop.attachment.index')->middleware('can:shop.attachment.index');
+                Route::delete('/', [AttachmentController::class, 'destroy'])->name('shop.attachment.destroy')->middleware('can:shop.attachment.destroy');
+                Route::put('/restore', [AttachmentController::class, 'restore'])->name('shop.attachment.restore')->middleware('can:shop.attachment.restore');
+                Route::put('/update-folder-id', [AttachmentController::class, 'updateFolderId'])->name('shop.attachment.updateFolderId')->middleware('can:shop.attachment.updateFolderId');
             });
         });
     });

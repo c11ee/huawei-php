@@ -71,14 +71,15 @@ Route::prefix('admin')->group(function () {
                 Route::get('/tree', [FolderController::class, 'tree'])->name('folder.tree')->middleware('can:folder.tree');
                 Route::post('/', [FolderController::class, 'store'])->name('folder.store')->middleware('can:folder.store');
                 Route::delete('/', [FolderController::class, 'destroy'])->name('folder.destroy')->middleware('can:folder.destroy');
+                Route::put('/{id}', [FolderController::class, 'update'])->name('folder.update')->middleware('can:folder.update');
             });
 
             // 附件管理
             Route::prefix('attachment')->group(function () {
-                Route::get('/', [AttachmentController::class, 'index'])->name('attachment.index');
-                Route::delete('/', [AttachmentController::class, 'destroy'])->name('attachment.destroy');
-                Route::put('/restore', [AttachmentController::class, 'restore'])->name('attachment.restore');
-                Route::put('/update-folder-id', [AttachmentController::class, 'updateFolderId'])->name('attachment.updateFolderId');
+                Route::get('/', [AttachmentController::class, 'index'])->name('attachment.index')->middleware('can:attachment.index');
+                Route::delete('/', [AttachmentController::class, 'destroy'])->name('attachment.destroy')->middleware('can:attachment.destroy');
+                Route::put('/restore', [AttachmentController::class, 'restore'])->name('attachment.restore')->middleware('can:attachment.restore');
+                Route::put('/update-folder-id', [AttachmentController::class, 'updateFolderId'])->name('attachment.updateFolderId')->middleware('can:attachment.updateFolderId');
             });
 
             // 分类管理

@@ -13,6 +13,7 @@ return new class extends Migration
     {
         Schema::create('attachments', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('shop_id')->constrained('shop')->nullable()->comment('店铺ID');
             $table->unsignedBigInteger('user_id');
             $table->unsignedBigInteger('folder_id');
             $table->string('source', 20)->default('admin')->comment('来源');
@@ -26,6 +27,7 @@ return new class extends Migration
 
             // 索引优化
             $table->index(['user_id', 'folder_id']);
+            $table->index('shop_id', 'idx_shop_id');
         });
     }
 
