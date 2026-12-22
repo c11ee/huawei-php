@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\v1\Product\BrandController;
 use App\Http\Controllers\Admin\v1\Product\CategoryController;
 use App\Http\Controllers\Admin\v1\Product\ProductController;
 use App\Http\Controllers\Admin\v1\Product\ProductSpecTemplateController;
+use App\Http\Controllers\Admin\v1\Shop\ShopController;
 use App\Http\Controllers\Shop\v1\Auth\AuthController;
 use App\Http\Controllers\Shop\v1\System\PermissionController;
 use App\Http\Controllers\Admin\v1\System\RoleController;
@@ -32,8 +33,6 @@ Route::prefix('shop')->group(function () {
             Route::prefix('operation-log')->group(function () {
                 Route::get('/', [OperationLogController::class, 'index'])->name('shop.operation-log.index')->middleware('can:shop.operation-log.index');
             });
-
-
 
             // 角色管理
             Route::prefix('role')->group(function () {
@@ -106,6 +105,11 @@ Route::prefix('shop')->group(function () {
                 Route::put('/restore', [AttachmentController::class, 'restore'])->name('shop.attachment.restore')->middleware('can:shop.attachment.restore');
                 Route::put('/update-folder-id', [AttachmentController::class, 'updateFolderId'])->name('shop.attachment.updateFolderId')->middleware('can:shop.attachment.updateFolderId');
                 Route::post('/upload', [AttachmentController::class, 'upload'])->name('shop.attachment.upload')->middleware('can:shop.attachment.upload');
+            });
+
+            Route::prefix('shop')->group(function () {
+                Route::get('/', [ShopController::class, 'show'])->name('shop.info.index')->middleware('can:shop.info.index');
+                Route::put('/', [ShopController::class, 'update'])->name('shop.update')->middleware('can:shop.update');
             });
         });
     });

@@ -107,6 +107,9 @@
         },
         {
             "name": "商家附件管理"
+        },
+        {
+            "name": "商家店铺信息"
         }
     ],
     "paths": {
@@ -10574,6 +10577,8 @@
                                         "id": 1,
                                         "user_type": "shop",
                                         "username": "shopadmin",
+                                        "contact_phone": "13800000000",
+                                        "role_id": 0,
                                         "shop_id": 1,
                                         "shop_name": "示例店铺",
                                         "status": 1
@@ -10593,7 +10598,7 @@
                         }
                     }
                 },
-                "description": "返回当前登录的商家账号信息及所属店铺信息。",
+                "description": "返回当前登录的商家账号信息。店铺详细信息请调用 GET /shop/v1/shop。",
                 "x-apifox-folder": "商家端/员工管理"
             }
         },
@@ -14442,6 +14447,205 @@
                     }
                 },
                 "x-apifox-folder": "商家端/附件管理"
+            }
+        },
+        "/shop/v1/shop": {
+            "get": {
+                "tags": [
+                    "商家店铺信息"
+                ],
+                "summary": "查看店铺信息",
+                "operationId": "shop.info.index",
+                "description": "需要权限：shop.info.index\n查看当前登录账号所属店铺的基础信息。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": {
+                                        "id": 1,
+                                        "shop_name": "示例店铺",
+                                        "shop_intro": "主营手机数码产品",
+                                        "shop_logo": "https://example.com/logo.png",
+                                        "province_id": 110000,
+                                        "city_id": 110100,
+                                        "district_id": 110101,
+                                        "township_id": 110101001,
+                                        "address": "某某路 1 号",
+                                        "contact_phone": "13800000000"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.info.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/店铺信息"
+            },
+            "put": {
+                "tags": [
+                    "商家店铺信息"
+                ],
+                "summary": "编辑店铺信息",
+                "operationId": "shop.update",
+                "description": "需要权限：shop.update\n修改当前登录账号所属店铺的基础信息，仅编辑本店铺数据。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "shop_name": {
+                                        "type": "string",
+                                        "maxLength": 128,
+                                        "description": "店铺名称",
+                                        "example": "示例店铺"
+                                    },
+                                    "shop_intro": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "店铺简介",
+                                        "example": "主营手机数码产品"
+                                    },
+                                    "shop_logo": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "店铺 Logo 图片地址",
+                                        "example": "https://example.com/logo.png"
+                                    },
+                                    "province_id": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "省份 ID（sys_area）",
+                                        "example": 110000
+                                    },
+                                    "city_id": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "城市 ID（sys_area）",
+                                        "example": 110100
+                                    },
+                                    "district_id": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "区县 ID（sys_area）",
+                                        "example": 110101
+                                    },
+                                    "township_id": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "description": "乡镇/街道 ID（sys_area），无则为 0",
+                                        "example": 110101001
+                                    },
+                                    "address": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "详细地址",
+                                        "example": "某某路 1 号"
+                                    },
+                                    "contact_phone": {
+                                        "type": "string",
+                                        "pattern": "^1[3-9]\\d{9}$",
+                                        "minLength": 11,
+                                        "maxLength": 11,
+                                        "description": "店铺联系电话，11 位手机号",
+                                        "example": "13800000000"
+                                    }
+                                },
+                                "required": [
+                                    "shop_name",
+                                    "shop_intro",
+                                    "shop_logo",
+                                    "province_id",
+                                    "city_id",
+                                    "district_id",
+                                    "township_id",
+                                    "address",
+                                    "contact_phone"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.update）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/店铺信息"
             }
         }
     },

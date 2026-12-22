@@ -135,9 +135,12 @@ class AuthController extends Controller
     {
         $admin = $request->user();
 
+        // 子账号没有直接的 shop 关联，需通过主账号获取所属店铺
         $admin->load([
-            'shop'
+            'shop',
+            'parent.shop'
         ]);
+        $shop = $admin->resolveShop();
 
         return ApiResponse::success([
             'id' => $admin->id,
@@ -145,8 +148,9 @@ class AuthController extends Controller
             'username' => $admin->username,
             'contact_phone' => $admin->contact_phone,
             'role_id' => (int) $admin->role_id,
-            'shop_id' => $admin->shop?->id,
-            'shop_name' => $admin->shop?->shop_name,
+            'shop_id' => $shop?->id,
+            'shop_name' => $shop?->shop_name,
+            'shop_logo' => $shop?->shop_logo,
             'status' => $admin->status,
             // 'role_names' => $admin->roles->pluck('name')->implode(','),
         ]);

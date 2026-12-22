@@ -3,10 +3,8 @@
 namespace App\Http\Controllers\Admin\v1\Shop;
 
 use App\Http\Controllers\Controller;
-use App\Http\Resources\UserResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Shop\ShopAdmin;
-use App\Models\Shop\ShopApply;
 use App\Traits\RecordsOperationLog;
 use Illuminate\Http\Request;
 
@@ -96,7 +94,7 @@ class ShopAdminController extends Controller
             'parent_id'     => 'required|integer|exists:shop_admin,id',
             'username'      => 'required|string|max:64|unique:shop_admin,username',
             'password'      => 'required|string|min:8|max:20',
-            'contact_phone' => 'required|string|max:20|unique:shop_admin,contact_phone',
+            'contact_phone' => 'required|string|max:11|regex:/^1[3-9]\d{9}$/|unique:shop_admin,contact_phone',
         ]);
 
         $shopAdmin = null;

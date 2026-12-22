@@ -170,6 +170,15 @@ return [
                 'sort' => 10,
                 'parent' => null,
             ],
+            // 店铺信息（GET /shop/v1/shop，路由名 shop.info.index）
+            'shop.info' => [
+                'label' => '店铺信息',
+                'icon' => 'ri:store-2-line',
+                'sort' => 12,
+                // 前端页面：src/views/shop/info/index.vue
+                'prefix' => 'shop/info',
+                'parent' => 'shop',
+            ],
             'shop.user' => [
                 'label' => '员工管理',
                 'icon' => 'ri:team-line',
@@ -290,5 +299,7 @@ return [
         'shop.brand.index' => '品牌列表',
         'shop.spec-template.index' => '规格模板列表',
         'shop.role.permissions_index' => '角色权限列表',
+        'shop.info.index' => '查看店铺信息',
+        'shop.update' => '编辑店铺信息',
     ],
 ];
