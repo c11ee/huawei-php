@@ -98,6 +98,9 @@
         },
         {
             "name": "商家商品管理"
+        },
+        {
+            "name": "商家分类管理"
         }
     ],
     "paths": {
@@ -10924,6 +10927,54 @@
                 },
                 "description": "需要权限：shop.user.destroy。只能删除当前登录账号下属的员工，不能删除主账号或其他店铺员工；员工不存在时返回 code=0「员工不存在」。",
                 "x-apifox-folder": "商家端/员工管理"
+            }
+        },
+        "/shop/v1/category": {
+            "get": {
+                "tags": [
+                    "商家分类管理"
+                ],
+                "summary": "分类列表（树形，不分页）",
+                "operationId": "shop.category.index",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.category.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.category.index",
+                "x-apifox-folder": "商家端/分类管理"
             }
         },
         "/shop/v1/brand": {

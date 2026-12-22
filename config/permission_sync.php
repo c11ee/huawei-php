@@ -162,6 +162,7 @@ return [
 
         // 商家端菜单
         'shop' => [
+            // 店铺管理模块：只放店铺自身相关的账号、角色、日志
             'shop' => [
                 'label' => '店铺管理',
                 'path' => '/shop',
@@ -169,13 +170,12 @@ return [
                 'sort' => 10,
                 'parent' => null,
             ],
-            // 商家端路由名形如 shop.permissions.index，资源名为 shop.permissions
-            'shop.permissions' => [
-                'label' => '权限管理',
-                'icon' => 'ep:menu',
+            'shop.user' => [
+                'label' => '员工管理',
+                'icon' => 'ri:team-line',
                 'sort' => 15,
-                // 前端页面：src/views/shop/permissions/index.vue
-                'prefix' => 'shop/permissions',
+                // 前端页面：src/views/shop/user/index.vue
+                'prefix' => 'shop/user',
                 'parent' => 'shop',
             ],
             'shop.role' => [
@@ -183,25 +183,27 @@ return [
                 'icon' => 'ri:admin-fill',
                 'sort' => 20,
                 // 前端页面：src/views/shop/role/index.vue
+                // 权限在角色列表的「权限」抽屉中勾选，不再单独提供权限管理页面
                 'prefix' => 'shop/role',
-                'parent' => 'shop',
-            ],
-            'shop.user' => [
-                'label' => '员工管理',
-                'icon' => 'ri:team-line',
-                'sort' => 25,
-                // 前端页面：src/views/shop/user/index.vue
-                'prefix' => 'shop/user',
                 'parent' => 'shop',
             ],
             // 商家端路由名形如 shop.operation-log.index，资源名为 shop.operation-log
             'shop.operation-log' => [
                 'label' => '操作日志',
                 'icon' => 'ri:file-list-3-line',
-                'sort' => 30,
+                'sort' => 25,
                 // 前端页面：src/views/shop/operation-log/index.vue
                 'prefix' => 'shop/operation-log',
                 'parent' => 'shop',
+            ],
+
+            // 商品管理模块：商品列表、分类、品牌、规格
+            'product' => [
+                'label' => '商品管理',
+                'path' => '/product',
+                'icon' => 'ep:goods',
+                'sort' => 30,
+                'parent' => null,
             ],
             'shop.product' => [
                 'label' => '商品列表',
@@ -209,7 +211,15 @@ return [
                 'sort' => 35,
                 // 前端页面：src/views/shop/product/index.vue
                 'prefix' => 'shop/product',
-                'parent' => 'shop',
+                'parent' => 'product',
+            ],
+            'shop.category' => [
+                'label' => '分类管理',
+                'icon' => 'ri:apps-2-line',
+                'sort' => 37,
+                // 前端页面：src/views/shop/category/index.vue
+                'prefix' => 'shop/category',
+                'parent' => 'product',
             ],
             'shop.brand' => [
                 'label' => '品牌管理',
@@ -217,7 +227,7 @@ return [
                 'sort' => 40,
                 // 前端页面：src/views/shop/brand/index.vue
                 'prefix' => 'shop/brand',
-                'parent' => 'shop',
+                'parent' => 'product',
             ],
             'shop.spec-template' => [
                 'label' => '商品规格',
@@ -225,7 +235,7 @@ return [
                 'sort' => 45,
                 // 前端页面：src/views/shop/spec-template/index.vue
                 'prefix' => 'shop/spec-template',
-                'parent' => 'shop',
+                'parent' => 'product',
             ],
         ],
     ],
@@ -253,5 +263,9 @@ return [
         'product-audit.audit'  => '商品审核',
         'shop.product.index'  => '商品列表',
         'shop.product.updateCategory'  => '批量修改分类',
+        'shop.category.index' => '分类列表',
+        'shop.brand.index' => '品牌列表',
+        'shop.spec-template.index' => '规格模板列表',
+        'shop.role.permissions_index' => '角色权限列表',
     ],
 ];

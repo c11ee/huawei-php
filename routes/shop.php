@@ -31,10 +31,7 @@ Route::prefix('shop')->group(function () {
                 Route::get('/', [OperationLogController::class, 'index'])->name('shop.operation-log.index')->middleware('can:shop.operation-log.index');
             });
 
-            // 权限管理
-            Route::prefix('permissions')->group(function () {
-                Route::get('/', [PermissionController::class, 'index'])->name('shop.permissions.index')->middleware('can:shop.permissions.index');
-            });
+
 
             // 角色管理
             Route::prefix('role')->group(function () {
@@ -43,6 +40,8 @@ Route::prefix('shop')->group(function () {
                 Route::put('/{id}', [RoleController::class, 'update'])->name('shop.role.update')->middleware('can:shop.role.update');
                 Route::delete('/', [RoleController::class, 'destroy'])->name('shop.role.destroy')->middleware('can:shop.role.destroy');
                 Route::put('/status', [RoleController::class, 'updateStatus'])->name('shop.role.updateStatus')->middleware('can:shop.role.updateStatus');
+                // 权限列表
+                Route::get('/permissions', [PermissionController::class, 'index'])->name('shop.role.permissions_index')->middleware('can:shop.role.permissions_index');
             });
 
             // 员工列表
