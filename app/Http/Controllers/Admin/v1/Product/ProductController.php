@@ -34,29 +34,36 @@ class ProductController extends Controller
      */
     public function index(Request $request)
     {
+        // 系统端返回 null，商家端返回所属店铺 ID
+        $shopId = $this->resolveShopId($request);
+
         $limit   = $request->input('limit', 10);
         $categoryIds = $request->input('category_ids', []);
 
         $keyword = trim($request->input('keyword', ''));
         // 是否查看回收站商品
         $showTrashed = (int) $request->input('show_trashed', 0);
-        // 状态
-        $status = (int) $request->input('status', null);
+        // 状态：0 草稿 / 1 上架 / 2 下架，空表示全部（不能用 (int) 默认 null，否则不传会变成 0）
+        $status = $request->input('status');
         $order_by = $request->input('order_by', null);
         // 审核状态：0 待审核 / 1 审核通过 / 2 审核拒绝，空表示全部
         $auditStatus = $request->input('audit_status');
 
         $query = ProductSpu::query()
             ->when($showTrashed, fn($query) => $query->onlyTrashed())
-            ->when($status, fn($query) => $query->where('status', $status))
-            // audit_status=0 也要参与筛选，不能用 when($auditStatus) 直接判断
-            ->when(
-                $auditStatus !== null && $auditStatus !== '',
-                fn($query) => $query->where('audit_status', (int) $auditStatus)
-            )
+            ->where('shop_id', $shopId)
             // 同时预加载平台与商家两组操作人关系，输出时由 withOperatorResources 按 shop_id 选择
             ->with('brand', 'creator', 'shopCreator', 'updater', 'shopUpdater', 'auditor', 'categories')
             ->orderBy('sort');
+
+        // 状态筛选：0 也有意义，用 filled() 判断是否传值
+        if ($request->filled('status')) {
+            $query->where('status', (int) $status);
+        }
+        // 审核状态筛选：0 也有意义，用 filled() 判断是否传值
+        if ($request->filled('audit_status')) {
+            $query->where('audit_status', (int) $auditStatus);
+        }
 
         if ($categoryIds) {
             $query->whereHas('categories', fn($q) => $q->whereIn('product_spu_category.category_id', $categoryIds));

@@ -7,7 +7,7 @@ use App\Http\Controllers\Admin\v1\Product\ProductSpecTemplateController;
 use App\Http\Controllers\Shop\v1\Auth\AuthController;
 use App\Http\Controllers\Shop\v1\System\PermissionController;
 use App\Http\Controllers\Admin\v1\System\RoleController;
-use App\Http\Controllers\Shop\v1\System\OperationLogController;
+use App\Http\Controllers\Admin\v1\System\OperationLogController;
 use App\Http\Controllers\Shop\v1\System\UserController;
 use Illuminate\Support\Facades\Route;
 

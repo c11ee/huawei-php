@@ -2,10 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Shop\ShopAdmin;
 use DateTimeInterface;
+use Illuminate\Http\Request;
 
 abstract class Controller
 {
+    /**
+     * 获取当前登录账号归属的店铺 ID
+     * 系统端（Sanctum User）返回 null，商家端（ShopAdmin）返回所属店铺 ID
+     */
+    protected function resolveShopId(Request $request): ?int
+    {
+        $user = $request->user();
+
+        return $user instanceof ShopAdmin ? $user->resolveShopId() : null;
+    }
+
     /**
      * 序列化日期
      */

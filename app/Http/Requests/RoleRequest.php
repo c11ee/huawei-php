@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Shop\ShopAdmin;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -17,6 +18,17 @@ class RoleRequest extends FormRequest
     }
 
     /**
+     * 从当前登录账号解析归属店铺 ID：系统端返回 null，商家端返回所属店铺 ID
+     * 不信任前端传入的 shop_id，避免越权操作其他店铺的角色
+     */
+    public function resolveShopId(): ?int
+    {
+        $user = $this->user();
+
+        return $user instanceof ShopAdmin ? $user->resolveShopId() : null;
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -25,8 +37,8 @@ class RoleRequest extends FormRequest
     {
         // 归属端：sanctum=系统角色，shop=店铺角色
         $guardName = $this->input('guard_name');
-        // 系统角色 shop_id 为 NULL，店铺角色按 shop_id 隔离；空值统一转成 null 便于后续判断
-        $shopId = $this->filled('shop_id') ? (int) $this->input('shop_id') : null;
+        // 系统角色 shop_id 为 NULL，店铺角色取当前登录账号所属店铺 ID
+        $shopId = $this->resolveShopId();
 
         return [
             'name' => [
@@ -59,8 +71,6 @@ class RoleRequest extends FormRequest
             'permission_ids.*' => 'integer|exists:permissions,id',
             // 归属端必填，只能是系统端 sanctum 或店铺端 shop
             'guard_name' => 'required|in:sanctum,shop',
-            // 所属店铺ID：系统角色传 null，店铺角色传 shop 表的 id
-            'shop_id' => 'nullable|integer|exists:shop,id',
         ];
     }
 
@@ -87,8 +97,6 @@ class RoleRequest extends FormRequest
             'permission_ids.*.exists' => '权限ID不存在',
             'guard_name.required' => 'guard名称不能为空',
             'guard_name.in' => 'guard名称只能为sanctum或shop',
-            'shop_id.integer' => '店铺ID必须为整数',
-            'shop_id.exists' => '店铺ID不存在',
         ];
     }
 }

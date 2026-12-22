@@ -30,7 +30,9 @@ class ProductCategory extends BaseModel
             'product_spu_category',
             'category_id',
             'spu_id'
-        )->select([
+        )->where(function ($query) {
+            $query->where('status', 1)->where('audit_status', 1);
+        })->select([
             'product_spu.id',
             'product_spu.default_sku_id',
             'product_spu.product_short_name',

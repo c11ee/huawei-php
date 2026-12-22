@@ -11,8 +11,15 @@ class OperationLogController extends Controller
 {
     public function index(Request $request)
     {
-        // 预加载 role 关联关系
+        // 系统端返回 null，商家端返回所属店铺 ID（管理端与商家端复用同一控制器）
+        $shopId = $this->resolveShopId($request);
+
         $query = OperationLog::query();
+
+        // 商家端仅查询本店铺的操作日志，系统端不过滤
+        if ($shopId !== null) {
+            $query->where('shop_id', $shopId);
+        }
 
         $keyword = $request->input('keyword', '');
         $module = $request->input('module');

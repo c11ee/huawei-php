@@ -8,7 +8,6 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Product\ProductSpecTemplate;
 use App\Traits\RecordsOperationLog;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
 
 class ProductSpecTemplateController extends Controller
 {
@@ -19,13 +18,17 @@ class ProductSpecTemplateController extends Controller
      */
     public function index(Request $request)
     {
+        // 系统端返回 null，商家端返回所属店铺 ID
+        $shopId = $this->resolveShopId($request);
         $keyword = trim($request->input('keyword', ""));
 
-        $templates = ProductSpecTemplate::query()->with(['creator', 'updater'])->when($keyword, function ($query) use ($keyword) {
-            $query->where(function ($q) use ($keyword) {
-                $q->where('name', 'like', "%{$keyword}%")->orWhere('spec_json', 'like', "%{$keyword}%");
-            });
-        })->paginate($request->input('limit', 10));
+        $templates = ProductSpecTemplate::query()->with(['creator', 'updater'])
+            ->where('shop_id', $shopId)
+            ->when($keyword, function ($query) use ($keyword) {
+                $query->where(function ($q) use ($keyword) {
+                    $q->where('name', 'like', "%{$keyword}%")->orWhere('spec_json', 'like', "%{$keyword}%");
+                });
+            })->paginate($request->input('limit', 10));
 
         $data = collect($templates->items())->map(function ($item) {
             $arr = $item->toArray();
@@ -46,7 +49,10 @@ class ProductSpecTemplateController extends Controller
      */
     public function store(Request $request)
     {
+        $shopId = $this->resolveShopId($request);
+
         $data = $this->validateData($request);
+        $data['shop_id'] = $shopId;
         $data['created_by'] = $request->user()->id;
 
         $this->transactionWithLog([
@@ -72,8 +78,11 @@ class ProductSpecTemplateController extends Controller
      */
     public function update(Request $request, string $id)
     {
+        $shopId = $this->resolveShopId($request);
+
         $data = $this->validateData($request);
-        $template = ProductSpecTemplate::query()->find($id);
+        $data['shop_id'] = $shopId;
+        $template = ProductSpecTemplate::where('shop_id', $shopId)->find($id);
         if (!$template) {
             return ApiResponse::error('数据不存在');
         }
@@ -103,6 +112,8 @@ class ProductSpecTemplateController extends Controller
      */
     public function destroy(Request $request)
     {
+        $shopId = $this->resolveShopId($request);
+
         $request->validate([
             'ids' => 'required|string',
         ], [
@@ -120,8 +131,8 @@ class ProductSpecTemplateController extends Controller
             'target_type' => 'product_spec_template',
             'target_name' => implode(',', $ids),
             'description' => '删除规格模板',
-        ], function () use ($ids) {
-            $templates = ProductSpecTemplate::whereIn('id', $ids)->get();
+        ], function () use ($ids, $shopId) {
+            $templates = ProductSpecTemplate::where('shop_id', $shopId)->whereIn('id', $ids)->get();
             $logs = [];
 
             foreach ($templates as $template) {
@@ -147,6 +158,8 @@ class ProductSpecTemplateController extends Controller
      */
     public function updateStatus(Request $request)
     {
+        $shopId = $this->resolveShopId($request);
+
         $request->validate([
             'ids' => 'required|string',
             'status' => 'required|integer',
@@ -162,10 +175,7 @@ class ProductSpecTemplateController extends Controller
         }
 
         $data = ['status' => (int) $request->status];
-        // 仅当表存在 updated_by 字段时才写入
-        if (Schema::hasColumn((new ProductSpecTemplate)->getTable(), 'updated_by')) {
-            $data['updated_by'] = $request->user()->id;
-        }
+        $data['updated_by'] = $request->user()->id;
 
         $updated = 0;
 
@@ -175,17 +185,17 @@ class ProductSpecTemplateController extends Controller
             'target_type' => 'product_spec_template',
             'target_name' => implode(',', $ids),
             'description' => '更新规格模板状态',
-        ], function () use ($ids, $data, &$updated) {
+        ], function () use ($ids, $data, &$updated, $shopId) {
             // 更新前记录每条旧状态，用于生成变更前后差异
-            $oldStatusMap = ProductSpecTemplate::whereIn('id', $ids)->pluck('status', 'id')->all();
-            $updated = ProductSpecTemplate::whereIn('id', $ids)->update($data);
+            $oldStatusMap = ProductSpecTemplate::where('shop_id', $shopId)->whereIn('id', $ids)->pluck('status', 'id')->all();
+            $updated = ProductSpecTemplate::where('shop_id', $shopId)->whereIn('id', $ids)->update($data);
 
             if ($updated === 0) {
                 return [];
             }
 
             $logs = [];
-            $templates = ProductSpecTemplate::whereIn('id', $ids)->get();
+            $templates = ProductSpecTemplate::where('shop_id', $shopId)->whereIn('id', $ids)->get();
             foreach ($templates as $template) {
                 if (!array_key_exists($template->id, $oldStatusMap)) {
                     continue;
@@ -227,6 +237,8 @@ class ProductSpecTemplateController extends Controller
      */
     private function validateData(Request $request): array
     {
+
+
         $data = $request->validate([
             'name' => 'required|string|max:100',
             'spec_json' => 'nullable|array',
@@ -241,10 +253,10 @@ class ProductSpecTemplateController extends Controller
         ]);
 
         return [
-            'name' => $data['name'],
-            'spec_json' => $data['spec_json'] ?? [],
-            'sort' => (int) ($data['sort'] ?? 0),
-            'status' => (int) ($data['status'] ?? 0),
+            'name'       => $data['name'],
+            'spec_json'  => $data['spec_json'] ?? [],
+            'sort'       => (int) ($data['sort'] ?? 0),
+            'status'     => (int) ($data['status'] ?? 0),
             'updated_by' => $request->user()->id,
         ];
     }

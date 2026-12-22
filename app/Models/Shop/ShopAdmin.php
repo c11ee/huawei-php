@@ -56,6 +56,12 @@ class ShopAdmin extends Authenticatable
             : $this->parent?->shop;
     }
 
+    /** 获取账号归属的店铺 ID（主账号取自身店铺，子账号取主账号的店铺） */
+    public function resolveShopId(): ?int
+    {
+        return $this->resolveShop()?->id;
+    }
+
     /** 关联的入驻申请 */
     public function apply(): BelongsTo
     {

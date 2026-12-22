@@ -18,6 +18,9 @@ class RoleController extends Controller
      */
     public function index(Request $request)
     {
+        // 系统端返回 null，商家端返回所属店铺 ID
+        $shopId = $this->resolveShopId($request);
+
         // 预加载 permissions 关联关系
         $query = Role::query()->with('permissions');
 
@@ -28,9 +31,9 @@ class RoleController extends Controller
                     ->orWhere('description', 'like', '%' . $request->keyword . '%');
             });
         }
-        if ($request->shop_id) {
-            $query->where('guard_name', 'shop')->where('shop_id', $request->shop_id);
-        }else{
+        if ($shopId) {
+            $query->where('guard_name', 'shop')->where('shop_id', $shopId);
+        } else {
             $query->where('guard_name', 'sanctum');
         }
 
@@ -40,17 +43,17 @@ class RoleController extends Controller
 
         $data = collect($list->items())->map(function ($item) {
             return [
-                'id' => $item->id,
-                'name' => $item->name,
-                'status' => $item->status,
+                'id'          => $item->id,
+                'name'        => $item->name,
+                'status'      => $item->status,
                 'description' => $item->description,
-                'user_count' => $item->users()->count(),
+                'user_count'  => $item->users()->count(),
                 // 权限ID列表
                 'permission_ids' => $item->permissions->pluck('id'),
-                'created_at' => $this->serializeDate($item->created_at),
-                'updated_at' => $this->serializeDate($item->updated_at),
-                'created_at_ts' => $item->created_at?->timestamp ?? 0,
-                'updated_at_ts' => $item->updated_at?->timestamp ?? 0,
+                'created_at'     => $this->serializeDate($item->created_at),
+                'updated_at'     => $this->serializeDate($item->updated_at),
+                'created_at_ts'  => $item->created_at?->timestamp ?? 0,
+                'updated_at_ts'  => $item->updated_at?->timestamp ?? 0,
             ];
         })->toArray();
 
@@ -75,11 +78,11 @@ class RoleController extends Controller
         ], function () use ($request) {
             // 创建角色
             $role = Role::create([
-                'name' => $request->name,
-                'status' => $request->status,
+                'name'        => $request->name,
+                'status'      => $request->status,
                 'description' => $request->description ?? "",
-                'guard_name' => $request->guard_name,
-                'shop_id' => $request->shop_id,
+                'guard_name'  => $request->guard_name,
+                'shop_id'     => $request->resolveShopId(),
             ]);
 
             // 分配权限
@@ -122,11 +125,11 @@ class RoleController extends Controller
             $oldValues = $this->roleSnapshot($role);
 
             $role->update([
-                'name' => $request->name,
-                'status' => $request->status,
+                'name'        => $request->name,
+                'status'      => $request->status,
                 'description' => $request->description ?? "",
-                'guard_name' => $request->guard_name,
-                'shop_id' => $request->shop_id,
+                'guard_name'  => $request->guard_name,
+                'shop_id'     => $request->resolveShopId(),
             ]);
 
             // 分配权限
@@ -147,6 +150,9 @@ class RoleController extends Controller
      */
     public function destroy(Request $request)
     {
+        // 系统端返回 null，商家端返回所属店铺 ID
+        $shopId = $this->resolveShopId($request);
+
         $validated = $request->validate([
             'ids' => ['required', 'string'],
         ]);
@@ -162,8 +168,8 @@ class RoleController extends Controller
             'target_type' => 'role',
             'target_name' => implode(',', $ids),
             'description' => '删除角色',
-        ], function () use ($ids) {
-            $roles = Role::with('permissions')->whereIn('id', $ids)->get();
+        ], function () use ($ids, $shopId) {
+            $roles = Role::with('permissions')->where('shop_id', $shopId)->whereIn('id', $ids)->get();
             $logs = [];
 
             foreach ($roles as $role) {
@@ -189,8 +195,11 @@ class RoleController extends Controller
      */
     public function updateStatus(Request $request, string $id)
     {
+        // 系统端返回 null，商家端返回所属店铺 ID
+        $shopId = $this->resolveShopId($request);
+
         // 更新角色状态
-        $role = Role::find($id);
+        $role = Role::where('shop_id', $shopId)->find($id);
         if (!$role) {
             return ApiResponse::error("数据不存在");
         }

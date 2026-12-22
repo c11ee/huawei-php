@@ -13,6 +13,7 @@ return new class extends Migration
     {
         Schema::create('product_spec_template', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('shop_id')->constrained('shop')->nullable()->comment('店铺ID');
             $table->string('name', 64)->default('')->comment('规格模板名称');
             $table->json('spec_json')->nullable()->comment('规格JSON');
             $table->tinyInteger('status')->default(1)->comment('状态');
