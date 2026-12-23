@@ -12,6 +12,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('product_brand', function (Blueprint $table) {
+            $table->comment('产品品牌表');
+            
             $table->id();
             $table->string('name')->default('')->comment('品牌名称');
             $table->string('logo')->default('')->comment('品牌logo');

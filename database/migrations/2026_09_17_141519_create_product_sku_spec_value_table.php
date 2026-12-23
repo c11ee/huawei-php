@@ -12,6 +12,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('product_sku_spec_value', function (Blueprint $table) {
+            $table->comment('产品SKU规格值表');
+            
             $table->foreignId('spu_id')->constrained('product_spu')->cascadeOnDelete();
             $table->foreignId('sku_id')->constrained('product_sku')->cascadeOnDelete();
             $table->foreignId('spec_id')->constrained('product_spec')->cascadeOnDelete();

@@ -12,6 +12,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('product_spu', function (Blueprint $table) {
+            $table->comment('产品SPU表');
+
             $table->id();
             $table->string('spu_code', 64)->comment('SPU编码');
             $table->foreignId('shop_id')->constrained('shop')->nullable()->comment('店铺ID');

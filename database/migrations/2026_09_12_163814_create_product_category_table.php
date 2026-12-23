@@ -12,6 +12,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('product_category', function (Blueprint $table) {
+            $table->comment('产品分类表');
+            
             $table->id();
             $table->string('category_name', 100)->default('')->comment('分类名称');
             $table->bigInteger('parent_id')->default(0)->comment('父分类ID');

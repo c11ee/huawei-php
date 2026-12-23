@@ -12,6 +12,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('app_user', function (Blueprint $table) {
+            $table->comment('app用户表');
+            
             $table->id();
             $table->string('username', 64)->default('')->comment('昵称');
             $table->string('avatar')->default('')->comment('头像');
@@ -22,6 +24,8 @@ return new class extends Migration
             $table->unique('mobile', 'uk_user_mobile');
         });
         Schema::create('app_user_auth', function (Blueprint $table) {
+            $table->comment('app用户认证表');
+            
             $table->id();
             $table->foreignId('user_id')->comment('用户ID')->constrained('app_user')->cascadeOnDelete();
             $table->unsignedTinyInteger('identity_type')->comment('认证类型 1: 账号密码 2: 手机号 3: 支付宝');

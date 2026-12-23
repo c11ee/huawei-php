@@ -12,6 +12,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('product_spec_template', function (Blueprint $table) {
+            $table->comment('产品规格模板表');
+
             $table->id();
             $table->foreignId('shop_id')->constrained('shop')->nullable()->comment('店铺ID');
             $table->string('name', 64)->default('')->comment('规格模板名称');

@@ -12,6 +12,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('product_sku', function (Blueprint $table) {
+            $table->comment('产品SKU表');
+            
             $table->id();
             $table->bigInteger('spu_id')->comment('SPU ID');
             $table->string('sku_code', 64)->comment('SKU编码');

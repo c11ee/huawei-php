@@ -12,6 +12,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('product_detail', function (Blueprint $table) {
+            $table->comment('产品详情表');
+            
             $table->id();
             $table->string('owner_type', 16)->comment('详情标识 spu, sku');
             $table->bigInteger('owner_id')->comment('关联ID');

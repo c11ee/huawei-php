@@ -12,6 +12,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('attachment_folders', function (Blueprint $table) {
+            $table->comment('附件文件夹表');
+
             $table->id();
             $table->foreignId('shop_id')->constrained('shop')->nullable()->comment('店铺ID');
             $table->unsignedBigInteger('user_id');
