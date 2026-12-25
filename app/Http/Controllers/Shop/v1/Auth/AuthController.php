@@ -26,22 +26,23 @@ class AuthController extends Controller
             'password.required' => '请输入密码'
         ]);
 
-        $admin = ShopAdmin::with('shop')->where('username', $request->username)->first();
-
+        $admin = ShopAdmin::where('username', $request->username)->first();
         if (!$admin || !Hash::check($request->password, $admin->password)) {
             $this->recordLoginFail($request, '用户名或密码错误');
             return ApiResponse::error('用户名或密码错误');
         }
+
+        $shop = $admin->resolveShop();
 
         if ($admin->status === 0) {
             $this->recordLoginFail($request, '账号已禁用', $admin);
             return ApiResponse::error('账号已禁用');
         }
 
-        if (!$admin->shop || $admin->shop->status === 2) {
-            $this->recordLoginFail($request, '店铺已封禁', $admin);
-            return ApiResponse::error('店铺已封禁');
-        }
+        // if (!$shop || $shop->status === 2) {
+        //     $this->recordLoginFail($request, '店铺已封禁', $admin);
+        //     return ApiResponse::error('店铺已封禁');
+        // }
 
         $admin->last_login_at = now();
         $admin->save();
@@ -51,7 +52,7 @@ class AuthController extends Controller
             'operator_id'   => $admin->id,
             'operator_type' => 'shop',
             'operator_name' => $admin->username,
-            'shop_id'       => $admin->resolveShop()?->id,
+            'shop_id'       => $shop->id,
             'module'        => 'auth',
             'action'        => 'login',
             'target_type'   => 'shop_admin',

@@ -6405,7 +6405,7 @@
                 ],
                 "summary": "启用/禁用店铺账号",
                 "operationId": "shop_account.updateStatus",
-                "description": "需要权限：shop_account.updateStatus。支持批量操作：ids 为逗号分隔的账号 ID，status 0=禁用 1=正常。",
+                "description": "需要权限：shop_account.updateStatus。支持批量操作：ids 为逗号分隔的账号 ID，status 0=禁用 1=正常；操作主账号时会连同其下属子账号一并更新状态。",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/AdminAuthorization"
@@ -9881,7 +9881,7 @@
                     }
                 },
                 "x-apifox-folder": "商家端/认证管理",
-                "description": "商家账号登录，成功后返回 access_token 和 refresh_token。Apifox 需在登录接口「后置操作」中提取全局变量：$.data.access_token 提取为 shop_access_token、$.data.refresh_token 提取为 shop_refresh_token，其他商家端接口通过 Authorization: Bearer {{shop_access_token}} 自动携带；调用刷新接口时使用 Authorization: Bearer {{shop_refresh_token}}。账号被禁用返回「账号已禁用」，店铺被封禁返回「店铺已封禁」。"
+                "description": "商家账号登录，成功后返回 access_token 和 refresh_token。Apifox 需在登录接口「后置操作」中提取全局变量：$.data.access_token 提取为 shop_access_token、$.data.refresh_token 提取为 shop_refresh_token，其他商家端接口通过 Authorization: Bearer {{shop_access_token}} 自动携带；调用刷新接口时使用 Authorization: Bearer {{shop_refresh_token}}。账号被禁用返回「账号已禁用」，店铺被封禁返回「店铺已封禁」。登录后其他需认证的商家端接口会经 shop.active 中间件实时校验账号与店铺状态，账号被禁用或店铺被封禁时返回业务码 423 并清除已签发 Token。"
             }
         },
         "/shop/v1/refresh-token": {
@@ -10696,7 +10696,7 @@
                         }
                     }
                 },
-                "description": "需要权限：shop.user.index。仅返回当前账号下属的员工列表（不包含主账号），每条员工预加载所属角色信息 role（{id,name,status,...}，无角色时为 null）；分页响应为扁平结构 {code,msg,data,page,total}。",
+                "description": "需要权限：shop.user.index。仅返回当前账号下属的员工列表（不包含主账号），每条员工预加载所属角色列表 roles（数组，无角色时为空数组）；分页响应为扁平结构 {code,msg,data,page,total}。",
                 "x-apifox-folder": "商家端/员工管理"
             },
             "post": {
@@ -10752,7 +10752,7 @@
                         }
                     }
                 },
-                "description": "需要权限：shop.user.store。新增员工自动归属当前登录账号所在的主账号（parent_id 由服务端推导，无需传入）；role_id 必须是当前店铺下的角色，username 全平台唯一，密码加密存储。",
+                "description": "需要权限：shop.user.store。新增员工自动归属当前登录账号所在的主账号（parent_id 由服务端推导，无需传入）；role_ids 为逗号分隔的角色 ID，支持分配多个角色，且必须都属于当前店铺；username 全平台唯一，密码加密存储。",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -10774,10 +10774,10 @@
                                         "description": "登录账号，全平台唯一",
                                         "example": "staff_001"
                                     },
-                                    "role_id": {
-                                        "type": "integer",
-                                        "description": "角色 ID，必须是当前店铺下的角色",
-                                        "example": 1
+                                    "role_ids": {
+                                        "type": "string",
+                                        "description": "角色 ID 列表，多个用英文逗号分隔，必须都属于当前店铺",
+                                        "example": "1"
                                     },
                                     "password": {
                                         "type": "string",
@@ -10799,14 +10799,14 @@
                                 "required": [
                                     "contact_phone",
                                     "username",
-                                    "role_id",
+                                    "role_ids",
                                     "password",
                                     "status"
                                 ],
                                 "example": {
                                     "contact_phone": "13900000001",
                                     "username": "staff_001",
-                                    "role_id": 1,
+                                    "role_ids": "1",
                                     "password": "Test@123456",
                                     "status": 1
                                 }
@@ -10814,9 +10814,115 @@
                             "example": {
                                 "contact_phone": "13900000001",
                                 "username": "staff_001",
-                                "role_id": 1,
+                                "role_ids": "1",
                                 "password": "Test@123456",
                                 "status": 1
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "商家端/员工管理"
+            }
+        },
+        "/shop/v1/user/profile": {
+            "put": {
+                "tags": [
+                    "商家员工管理"
+                ],
+                "summary": "编辑个人信息",
+                "operationId": "shop.user.updateProfile",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ShopAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop.user.updateProfile）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "需要权限：shop.user.updateProfile。修改当前登录账号本人的信息；username 全平台唯一；password 不传或传空时保持原密码不变，填写时需 8-20 位。",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "contact_phone": {
+                                        "pattern": "^1[3-9]\\d{9}$",
+                                        "type": "string",
+                                        "minLength": 11,
+                                        "maxLength": 11,
+                                        "description": "联系电话，11 位手机号",
+                                        "example": "13900000001"
+                                    },
+                                    "username": {
+                                        "type": "string",
+                                        "maxLength": 50,
+                                        "description": "登录账号，全平台唯一",
+                                        "example": "staff_001"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "minLength": 8,
+                                        "maxLength": 20,
+                                        "description": "登录密码（8-20 位）；不传或传空表示不修改密码",
+                                        "example": "Test@123456"
+                                    }
+                                },
+                                "required": [
+                                    "contact_phone",
+                                    "username"
+                                ],
+                                "example": {
+                                    "contact_phone": "13900000001",
+                                    "username": "staff_001",
+                                    "password": "Test@123456"
+                                }
+                            },
+                            "example": {
+                                "contact_phone": "13900000001",
+                                "username": "staff_001",
+                                "password": "Test@123456"
                             }
                         }
                     }
@@ -10878,7 +10984,7 @@
                         }
                     }
                 },
-                "description": "需要权限：shop.user.updateStatus。支持逗号分隔批量更新状态。",
+                "description": "需要权限：shop.user.updateStatus。支持逗号分隔批量更新状态；仅能操作当前主账号下属员工，不支持修改主账号或其他店铺员工；禁用后立即失效这些账号已签发的 Token。",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -10979,7 +11085,7 @@
                         }
                     }
                 },
-                "description": "需要权限：shop.user.update。只能修改当前登录账号下属的员工；parent_id 由服务端推导，不传 password 或传空时保持原密码不变；role_id 必须是当前店铺下的角色。",
+                "description": "需要权限：shop.user.update。只能修改当前登录账号下属的员工（不含主账号，本人信息修改请调用 PUT /shop/v1/user/profile）；parent_id 由服务端推导，不传 password 或传空时保持原密码不变；role_ids 为逗号分隔的角色 ID，支持分配多个角色，且必须都属于当前店铺。",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -11001,10 +11107,10 @@
                                         "description": "登录账号，全平台唯一",
                                         "example": "staff_001"
                                     },
-                                    "role_id": {
-                                        "type": "integer",
-                                        "description": "角色 ID，必须是当前店铺下的角色",
-                                        "example": 1
+                                    "role_ids": {
+                                        "type": "string",
+                                        "description": "角色 ID 列表，多个用英文逗号分隔，必须都属于当前店铺",
+                                        "example": "1"
                                     },
                                     "password": {
                                         "type": "string",
@@ -11027,20 +11133,20 @@
                                 "required": [
                                     "contact_phone",
                                     "username",
-                                    "role_id",
+                                    "role_ids",
                                     "status"
                                 ],
                                 "example": {
                                     "contact_phone": "13900000001",
                                     "username": "staff_001",
-                                    "role_id": 1,
+                                    "role_ids": "1",
                                     "status": 1
                                 }
                             },
                             "example": {
                                 "contact_phone": "13900000001",
                                 "username": "staff_001",
-                                "role_id": 1,
+                                "role_ids": "1",
                                 "status": 1
                             }
                         }

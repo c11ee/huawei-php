@@ -5,6 +5,11 @@ namespace App\Http\Responses;
 class ApiResponse
 {
     /**
+     * 账号被禁用 / 店铺被封禁: 与 401 Token 失效区分, 前端据此提示并强制登出
+     */
+    public const CODE_ACCOUNT_LOCKED = 423;
+
+    /**
      * 成功响应
      */
     public static function success($data = [], string $msg = 'ok')

@@ -22,10 +22,13 @@ class UserController extends Controller
         // 预加载 role 关联关系
         $query = User::query()->with('roles');
 
-        // 搜索
+        // 搜索（闭包包住 orWhere，避免后续追加筛选条件时 AND/OR 优先级错乱）
         if ($request->keyword) {
-            $query->where('name', 'like', '%' . $request->keyword . '%')
-                ->orWhere('username', 'like', '%' . $request->keyword . '%');
+            $keyword = '%' . $request->keyword . '%';
+            $query->where(function ($query) use ($keyword) {
+                $query->where('name', 'like', $keyword)
+                    ->orWhere('username', 'like', $keyword);
+            });
         }
 
         $list = $query->paginate(
@@ -54,21 +57,22 @@ class UserController extends Controller
             'avatar' => $request->avatar ?? '',
         ];
 
+        $roleIds = array_map('intval', explode(',', $request->role_ids));
+
         $this->transactionWithLog([
             'module'      => 'user',
             'action'      => 'create',
             'target_type' => 'user',
             'target_name' => $request->username ?? '',
             'description' => '添加用户',
-        ], function () use ($data, $request) {
-            $roleIds = array_map('intval', explode(',', $request->role_ids));
+        ], function () use ($data, $roleIds) {
             // 角色交给 spatie 的 syncRoles 写入，不再写旧 role_ids 字段
             $user = User::create($data);
             $user->syncRoles($roleIds);
 
             return [[
                 'target_id'  => $user->id,
-                'new_values' => $user->toArray(),
+                'new_values' => $this->userSnapshot($user),
             ]];
         });
 
@@ -109,14 +113,15 @@ class UserController extends Controller
             'name' => $request->nickname,
             'username' => $request->username,
             'email' => $request->email ?? '',
-            'phone' => $request->phone ?? "",
+            'phone' => $request->phone ?? '',
             'status' => $request->status,
-            'role_ids' => $request->role_ids,
             'avatar' => $request->avatar ?? '',
         ];
         if ($request->password) {
             $data['password'] = bcrypt($request->password);
         }
+
+        $roleIds = array_map('intval', explode(',', $request->role_ids));
 
         $this->transactionWithLog([
             'module'      => 'user',
@@ -125,21 +130,23 @@ class UserController extends Controller
             'target_id'   => $user->id,
             'target_name' => $user->username ?? '',
             'description' => '更新用户',
-        ], function () use ($user, $data, $request) {
-            $oldValues = clone $user;
+        ], function () use ($user, $data, $roleIds) {
+            $oldValues = $this->userSnapshot($user);
 
-            $roleIds = array_map('intval', explode(',', $request->role_ids));
             // 角色交给 spatie 的 syncRoles 写入，不再写旧 role_ids 字段
-            unset($data['role_ids']);
             $user->update($data);
             $user->syncRoles($roleIds);
 
             return [[
-                'old_values'  => $oldValues->toArray(),
-                // 重新加载角色, 保证 new_values 也含 roles, diff 才准确
-                'new_values'  => $user->fresh()->load('roles')->toArray(),
+                'old_values' => $oldValues,
+                'new_values' => $this->userSnapshot($user),
             ]];
         });
+
+        // 状态改为禁用时立即失效该账号已签发的 Token
+        if ((int) $data['status'] === 0) {
+            $user->tokens()->delete();
+        }
 
         return ApiResponse::success([], '更新成功');
     }
@@ -160,7 +167,7 @@ class UserController extends Controller
 
         // 内置管理员账号禁止删除
         $hasAdmin = User::with('roles')->whereIn('id', $ids)->get()
-            ->contains(fn (User $user) => $this->isProtectedAdmin($user));
+            ->contains(fn(User $user) => $this->isProtectedAdmin($user));
         if ($hasAdmin) {
             return ApiResponse::error('不允许删除管理员账号');
         }
@@ -178,16 +185,18 @@ class UserController extends Controller
 
             $logs = [];
             foreach ($users as $user) {
-                // 清理角色关联, 避免 model_has_roles 残留脏数据
-                $user->syncRoles([]);
-
                 // 每个用户一条删除日志，old_values 记录删除前快照
                 $logs[] = [
                     'target_id'   => $user->id,
                     'target_name' => $user->username ?? '',
-                    'old_values'  => $user->toArray(),
+                    'old_values'  => $this->userSnapshot($user),
                     'new_values'  => [],
                 ];
+
+                // 清理角色关联, 避免 model_has_roles 残留脏数据
+                $user->syncRoles([]);
+                // 账号已删除, 清理其已签发的 Token
+                $user->tokens()->delete();
             }
 
             if ($users->isNotEmpty()) {
@@ -209,34 +218,60 @@ class UserController extends Controller
     }
 
     /**
+     * 用户日志快照（密码已由模型 hidden 过滤，附带角色关联）
+     */
+    private function userSnapshot(User $user): array
+    {
+        // syncRoles 会 unset roles 关联，loadMissing 保证快照里角色不丢失
+        return $user->loadMissing('roles')->toArray();
+    }
+
+    /**
      * 编辑状态
      */
     public function updateStatus(Request $request, string $id)
     {
-        // 更新用户状态
+        $request->validate([
+            'status' => 'required|integer|in:0,1',
+        ], [
+            'status.required' => '状态不能为空',
+            'status.integer' => '状态必须为整数',
+            'status.in' => '状态只能为0或1',
+        ]);
+
         $user = User::find($id);
         if (!$user) {
-            return ApiResponse::error("数据不存在");
+            return ApiResponse::error('数据不存在');
         }
+
+        $status = (int) $request->status;
 
         $this->transactionWithLog([
             'module'      => 'user',
-            'action'      => 'update',
+            'action'      => 'updateStatus',
             'target_type' => 'user',
             'target_id'   => $user->id,
             'target_name' => $user->username ?? '',
-            'description' => '更新用户',
-        ], function () use ($user, $request) {
-            $oldValues = clone $user;
-            $user->update([
-                'status' => $request->status,
-            ]);
+            'description' => '更新用户状态',
+        ], function () use ($user, $status) {
+            $oldStatus = (int) $user->status;
+            // 状态未变化时幂等成功，不更新也不写日志
+            if ($oldStatus === $status) {
+                return [];
+            }
+
+            $user->update(['status' => $status]);
 
             return [[
-                'old_values' => $oldValues->toArray(),
-                'new_values' => $user->toArray(),
+                'old_values' => ['status' => $oldStatus],
+                'new_values' => ['status' => $status],
             ]];
         });
+
+        // 状态改为禁用时立即失效该账号已签发的 Token
+        if ($status === 0) {
+            $user->tokens()->delete();
+        }
 
         return ApiResponse::success([], '更新成功');
     }

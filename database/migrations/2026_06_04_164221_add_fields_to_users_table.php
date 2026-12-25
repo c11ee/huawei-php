@@ -20,8 +20,6 @@ return new class extends Migration
             $table->string('phone')->after('username');
             // 添加字段状态
             $table->integer('status')->after('phone')->default(0);
-            // 添加字段角色ID
-            $table->string('role_ids')->after('status')->default('');
             // 删除 email 字段
             $table->dropColumn('email');
             // 删除 email_verified_at 字段
@@ -45,8 +43,6 @@ return new class extends Migration
             $table->dropColumn('phone');
             // 删除字段状态
             $table->dropColumn('status');
-            // 删除字段角色ID
-            $table->dropColumn('role_ids');
             // 添加字段 email
             $table->string('email')->after('name');
             // 添加字段 email_verified_at

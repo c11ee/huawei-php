@@ -5,7 +5,6 @@ namespace App\Models\Shop;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Laravel\Sanctum\HasApiTokens;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
@@ -19,7 +18,6 @@ class ShopAdmin extends Authenticatable
     /** 可批量赋值的字段 */
     protected $fillable = [
         'parent_id',
-        'role_id',
         'username',
         'status',
         'password',
@@ -66,11 +64,5 @@ class ShopAdmin extends Authenticatable
     public function apply(): BelongsTo
     {
         return $this->belongsTo(ShopApply::class, 'apply_id');
-    }
-
-    /** 关联的角色（员工所属角色，主账号 role_id 为 0 时为空） */
-    public function role(): BelongsTo
-    {
-        return $this->belongsTo(Role::class, 'role_id');
     }
 }

@@ -28,7 +28,7 @@ Route::prefix('admin')->group(function () {
             'ability:refresh-token'
         ])->post('refresh-token', [AuthController::class, 'refreshToken']);
 
-        Route::middleware(['auth:sanctum', 'ability:access-api'])->group(function () {
+        Route::middleware(['auth:sanctum', 'ability:access-api', 'user.active'])->group(function () {
             // 写在 auth:sanctum middleware 里，才能获取到用户信息
             Route::post('logout', [AuthController::class, 'logout']);
 

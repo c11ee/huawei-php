@@ -125,11 +125,13 @@ class ShopAdminController extends Controller
     {
         $request->validate([
             'ids' => 'required|string',
-            'status' => 'required|integer',
+            // shop_admin.status 只定义了 0:禁用 1:正常，传入其他值不应落库
+            'status' => 'required|integer|in:0,1',
         ], [
             'ids.required' => 'ID不能为空',
             'status.required' => '状态不能为空',
             'status.integer' => '状态必须为整数',
+            'status.in' => '状态只能为0或1',
         ]);
 
         $ids = $this->parseIds($request->ids);
@@ -137,9 +139,18 @@ class ShopAdminController extends Controller
             return ApiResponse::error('参数错误');
         }
 
+        // 连同子账号一并更新状态
+        $updateIds = [];
+        foreach ($ids as $shopAdminId) {
+            $updateIds = array_merge($updateIds, $this->descendantIds($shopAdminId));
+        }
+        $updateIds = array_values(array_unique($updateIds));
+
         $data = ['status' => (int) $request->status];
 
         $updated = 0;
+        // 标记「记录均存在且状态已是目标值」的幂等场景，此时 MySQL 影响行数为 0，但不应算失败
+        $unchanged = false;
 
         $this->transactionWithLog([
             'module'      => 'shop',
@@ -147,17 +158,38 @@ class ShopAdminController extends Controller
             'target_type' => 'shop_admin',
             'target_name' => implode(',', $ids),
             'description' => '更新店铺账号状态',
-        ], function () use ($ids, $data, &$updated) {
+        ], function () use ($updateIds, $data, &$updated, &$unchanged) {
             // 更新前记录每条旧状态，用于生成变更前后差异
-            $oldStatusMap = ShopAdmin::whereIn('id', $ids)->pluck('status', 'id')->all();
-            $updated = ShopAdmin::whereIn('id', $ids)->update($data);
+            $oldStatusMap = ShopAdmin::whereIn('id', $updateIds)->pluck('status', 'id')->all();
+
+            // 账号都不存在时保持 $updated=0，由外层返回「更新失败」
+            if ($oldStatusMap === []) {
+                return [];
+            }
+
+            // 只挑出状态需要变更的记录：既避免未变化行被写进日志，也让影响行数只统计真正变更的行
+            $changedIds = [];
+            foreach ($oldStatusMap as $id => $oldStatus) {
+                if ((int) $oldStatus !== $data['status']) {
+                    $changedIds[] = (int) $id;
+                }
+            }
+
+            // 账号都存在但状态已是目标值：幂等成功，不更新也不写日志
+            if ($changedIds === []) {
+                $unchanged = true;
+
+                return [];
+            }
+
+            $updated = ShopAdmin::whereIn('id', $changedIds)->update($data);
 
             if ($updated === 0) {
                 return [];
             }
 
             $logs = [];
-            $shopAdmins = ShopAdmin::whereIn('id', $ids)->get();
+            $shopAdmins = ShopAdmin::whereIn('id', $changedIds)->get();
             foreach ($shopAdmins as $shopAdmin) {
                 if (!array_key_exists($shopAdmin->id, $oldStatusMap)) {
                     continue;
@@ -174,11 +206,36 @@ class ShopAdminController extends Controller
             return $logs;
         });
 
-        if ($updated === 0) {
+        if ($updated === 0 && !$unchanged) {
             return ApiResponse::error('更新失败');
         }
 
         return ApiResponse::success([], '更新成功');
+    }
+
+    /**
+     * 收集店铺账号自身及其所有子孙账号 ID
+     */
+    private function descendantIds(int $shopAdminId): array
+    {
+        $ids = [$shopAdminId];
+
+        while (true) {
+            $childIds = ShopAdmin::whereIn('parent_id', $ids)
+                ->pluck('id')
+                ->map(fn($id) => (int) $id)
+                ->all();
+
+            $newIds = array_values(array_diff($childIds, $ids));
+
+            if ($newIds === []) {
+                break;
+            }
+
+            $ids = array_merge($ids, $newIds);
+        }
+
+        return $ids;
     }
 
     /**

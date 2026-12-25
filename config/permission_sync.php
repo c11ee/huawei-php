@@ -301,5 +301,6 @@ return [
         'shop.role.permissions_index' => '角色权限列表',
         'shop.info.index' => '查看店铺信息',
         'shop.update' => '编辑店铺信息',
+        'shop.user.updateProfile' => '修改个人信息',
     ],
 ];

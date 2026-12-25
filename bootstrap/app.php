@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsureAccountActive;
+use App\Http\Middleware\EnsureShopAccountActive;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -22,8 +24,10 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // 在这里注册 Sanctum 的 ability 中间件
         $middleware->alias([
-            'abilities' => CheckAbilities::class,
-            'ability'   => CheckForAnyAbility::class,
+            'abilities'   => CheckAbilities::class,
+            'ability'     => CheckForAnyAbility::class,
+            'shop.active' => EnsureShopAccountActive::class,
+            'user.active' => EnsureAccountActive::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

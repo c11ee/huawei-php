@@ -13,7 +13,7 @@
  *   --token=        Apifox 访问令牌，默认读取 .env 的 APIFOX_ACCESS_TOKEN
  *   --project=      Apifox 项目 ID，默认读取 .env 的 APIFOX_PROJECT_ID
  *   --overwrite=    覆盖策略：OVERWRITE_EXISTING / AUTO_MERGE / KEEP_EXISTING / CREATE_NEW（默认 AUTO_MERGE）
- *   --ca-bundle=    CA 证书路径，默认 apifox/cacert.pem
+ *   --ca-bundle=    CA 证书路径，默认 apifox/cacert.pem（未指定时自动查找环境变量 / PHP 配置 / 系统证书）
  *   --folder=       导入到指定接口目录 ID（不传则导入根目录）
  *   --locale=       语言，默认 zh-CN
  *   --dry-run       只校验 JSON，不上传
@@ -121,7 +121,7 @@ if ($projectId === '') {
     fail('缺少 Apifox 项目 ID：请设置 .env 的 APIFOX_PROJECT_ID 或传 --project=');
 }
 
-$caBundle = (string) ($options['ca-bundle'] ?? getenv('APIFOX_CA_BUNDLE') ?: ($env['APIFOX_CA_BUNDLE'] ?? $basePath . '/apifox/cacert.pem'));
+$caBundle = resolveCaBundle($options, $env, $basePath);
 
 $importOptions = [
     'endpointOverwriteBehavior' => $overwrite,
@@ -166,17 +166,19 @@ $curlOptions = [
     CURLOPT_POSTFIELDS => $payload,
 ];
 
-// phpstudy 等环境通常没有配置 CA 证书，存在本地证书时显式使用
-if ($caBundle !== '' && is_file($caBundle)) {
-    $curlOptions[CURLOPT_CAINFO] = $caBundle;
+// phpstudy 等环境通常没有配置 CA 证书，显式指定可用证书
+if ($caBundle === '') {
+    fail("未找到可用的 CA 证书，无法校验 HTTPS 连接。\n请下载 cacert.pem 放到 {$basePath}/apifox/cacert.pem，或通过 --ca-bundle= 指定证书路径。");
 }
+$curlOptions[CURLOPT_CAINFO] = $caBundle;
 
 curl_setopt_array($ch, $curlOptions);
 
 $body = curl_exec($ch);
 $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
 $error = curl_error($ch);
-curl_close($ch);
+// PHP 8.5 起 curl_close() 已废弃且无实际作用，交由 GC 回收句柄
+unset($ch);
 
 if ($body === false) {
     fail('请求失败：' . ($error !== '' ? $error : '未知 cURL 错误'));
@@ -211,6 +213,48 @@ if (is_array($errors) && $errors !== []) {
 }
 
 echo "\n同步完成。\n";
+
+/**
+ * 解析可用的 CA 证书路径，按优先级查找：命令行参数 → 环境变量/.env → 项目内置证书 → PHP/系统默认证书
+ */
+function resolveCaBundle(array $options, array $env, string $basePath): string
+{
+    $candidates = [
+        (string) ($options['ca-bundle'] ?? ''),
+        getenv('APIFOX_CA_BUNDLE') ?: '',
+        (string) ($env['APIFOX_CA_BUNDLE'] ?? ''),
+        $basePath . '/apifox/cacert.pem',
+        getenv('CURL_CA_BUNDLE') ?: '',
+        getenv('SSL_CERT_FILE') ?: '',
+        (string) ini_get('curl.cainfo'),
+        (string) ini_get('openssl.cafile'),
+    ];
+
+    // openssl 扩展给出的默认证书路径（如 C:\Program Files\Common Files\SSL\cert.pem）
+    if (function_exists('openssl_get_cert_locations')) {
+        $locations = openssl_get_cert_locations();
+        $candidates[] = (string) ($locations['default_cert_file'] ?? '');
+    }
+
+    // 常见系统/开发环境自带证书路径
+    $candidates = array_merge($candidates, [
+        'C:/Program Files/Common Files/SSL/cert.pem',
+        'C:/Program Files/Git/mingw64/etc/ssl/certs/ca-bundle.crt',
+        'C:/Program Files/Git/mingw64/ssl/certs/ca-bundle.crt',
+        '/etc/ssl/certs/ca-certificates.crt',
+        '/etc/pki/tls/certs/ca-bundle.crt',
+        '/usr/local/etc/openssl/cert.pem',
+    ]);
+
+    foreach ($candidates as $candidate) {
+        $candidate = trim($candidate);
+        if ($candidate !== '' && is_file($candidate) && is_readable($candidate)) {
+            return $candidate;
+        }
+    }
+
+    return '';
+}
 
 /**
  * 读取 .env 配置（只取 KEY=VALUE 形式）
