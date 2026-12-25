@@ -108,10 +108,8 @@ class UserController extends Controller
             ]];
         });
 
-        // 状态改为禁用时立即失效该账号已签发的 Token
-        if ((int) $data['status'] === 0) {
-            $shopAdmin->tokens()->delete();
-        }
+        // 禁用后不在这里直接删 Token，留给 shop.active 中间件在下一次请求时
+        // 返回 423「账号已禁用」并清理 Token，否则请求会先被 auth 拦截成 401 登录过期
 
         return ApiResponse::success([]);
     }
@@ -296,13 +294,8 @@ class UserController extends Controller
             return ApiResponse::error('更新失败');
         }
 
-        // 禁用后立即失效这些账号已签发的 Token, 已登录的账号下次请求掉出登录
-        if ((int) $data['status'] === 0) {
-            ShopAdmin::whereIn('id', $ids)
-                ->where('parent_id', $parent_id)
-                ->get()
-                ->each(fn(ShopAdmin $shopAdmin) => $shopAdmin->tokens()->delete());
-        }
+        // 禁用后不在这里直接删 Token，由 shop.active 中间件在下一次请求时
+        // 返回 423「账号已禁用」并清理 Token，避免被 auth 抢先拦截成 401
 
         return ApiResponse::success([], '更新成功');
     }

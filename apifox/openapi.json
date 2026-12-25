@@ -10984,7 +10984,7 @@
                         }
                     }
                 },
-                "description": "需要权限：shop.user.updateStatus。支持逗号分隔批量更新状态；仅能操作当前主账号下属员工，不支持修改主账号或其他店铺员工；禁用后立即失效这些账号已签发的 Token。",
+                "description": "需要权限：shop.user.updateStatus。支持逗号分隔批量更新状态；仅能操作当前主账号下属员工，不支持修改主账号或其他店铺员工；禁用后该账号下次请求会返回业务码 423 并清理 Token。",
                 "requestBody": {
                     "required": true,
                     "content": {

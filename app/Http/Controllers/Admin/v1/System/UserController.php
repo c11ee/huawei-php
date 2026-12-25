@@ -143,10 +143,8 @@ class UserController extends Controller
             ]];
         });
 
-        // 状态改为禁用时立即失效该账号已签发的 Token
-        if ((int) $data['status'] === 0) {
-            $user->tokens()->delete();
-        }
+        // 禁用后不在这里直接删 Token，留给 user.active 中间件在下一次请求时
+        // 返回 423「账号已禁用」并清理 Token，否则请求会先被 auth 拦截成 401 登录过期
 
         return ApiResponse::success([], '更新成功');
     }
@@ -268,10 +266,8 @@ class UserController extends Controller
             ]];
         });
 
-        // 状态改为禁用时立即失效该账号已签发的 Token
-        if ($status === 0) {
-            $user->tokens()->delete();
-        }
+        // 禁用后不在这里直接删 Token，由 user.active 中间件在下一次请求时
+        // 返回 423「账号已禁用」并清理 Token，避免被 auth 抢先拦截成 401
 
         return ApiResponse::success([], '更新成功');
     }
