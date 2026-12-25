@@ -24,6 +24,7 @@ class ShopApplyController extends Controller
             ->when($status !== null && $status !== '', fn($query) => $query->where('status', (int) $status))
             ->select([
                 'id',
+                'shop_id',
                 'subject_type',
                 'shop_name',
                 'contact_phone',

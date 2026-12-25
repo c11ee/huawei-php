@@ -16,6 +16,7 @@ return new class extends Migration
             $table->comment('入驻申请表');
 
             $table->id();
+            $table->foreignId('shop_id')->constrained('shop')->nullable()->comment('店铺ID');
             $table->unsignedTinyInteger('subject_type')->comment('主体类型 0:自然人 1:个体户 2:企业');
             $table->string('real_name', 512)->nullable()->comment('真实姓名(加密存储)');
             $table->string('id_card_no', 255)->nullable()->comment('身份证号(加密存储)');

@@ -267,6 +267,10 @@ class ShopApplyController extends Controller
                     'contact_phone' => $shopApply->contact_phone,
                 ]);
 
+                $shopApply->update([
+                    'shop_id' => $shop->id,
+                ]);
+
                 $createdAdmin = $shopAdmin;
                 $createdShop = $shop;
 
