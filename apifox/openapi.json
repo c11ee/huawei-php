@@ -5761,6 +5761,280 @@
                 "x-apifox-folder": "后台/商品管理"
             }
         },
+        "/admin/v1/shop": {
+            "get": {
+                "tags": [
+                    "店铺列表"
+                ],
+                "summary": "店铺列表",
+                "operationId": "shop_list.index",
+                "description": "需要权限：shop_list.index。分页返回全部店铺，模型追加 province_name/city_name/district_name/township_name 地区名称，并带出 province/city/district/township 地区对象（仅 id、name）；keyword 模糊匹配店铺名称、店铺简介；地区筛选按省市区街道 ID 精确匹配，传哪级按哪级筛选。",
+                "parameters": [
+                    {
+                        "name": "province_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "省份 ID（sys_area.id），不传不筛选",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 110000
+                    },
+                    {
+                        "name": "city_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "城市 ID（sys_area.id），不传不筛选",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 110100
+                    },
+                    {
+                        "name": "district_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "区县 ID（sys_area.id），不传不筛选",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 110101
+                    },
+                    {
+                        "name": "township_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "乡镇/街道 ID（sys_area.id），传 0 或不传均不筛选",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 0
+                    },
+                    {
+                        "name": "keyword",
+                        "in": "query",
+                        "required": false,
+                        "description": "关键词：店铺名称 / 店铺简介",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "张三"
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "页码，默认 1",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        },
+                        "example": 1
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "每页条数，默认 10",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 10
+                        },
+                        "example": 10
+                    },
+                    {
+                        "$ref": "#/components/parameters/AdminAuthorization"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功；data 为店铺数组",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "ok",
+                                    "data": [
+                                        {
+                                            "id": 3,
+                                            "shop_admin_id": 12,
+                                            "subject_type": 2,
+                                            "shop_name": "张三数码优选",
+                                            "shop_intro": "主营手机数码",
+                                            "shop_logo": "uploads/shop/logo/12.png",
+                                            "province_id": 110000,
+                                            "city_id": 110100,
+                                            "district_id": 110101,
+                                            "township_id": 0,
+                                            "address": "某某路 1 号",
+                                            "contact_phone": "13800138000",
+                                            "follow_count": 0,
+                                            "product_score": null,
+                                            "logistics_score": null,
+                                            "after_sale_score": null,
+                                            "status": 1,
+                                            "created_at": "2026-12-05 10:00:00",
+                                            "updated_at": "2026-12-05 10:00:00",
+                                            "deleted_at": null,
+                                            "province_name": "北京市",
+                                            "city_name": "市辖区",
+                                            "district_name": "东城区",
+                                            "township_name": "",
+                                            "province": {
+                                                "id": 110000,
+                                                "name": "北京市"
+                                            },
+                                            "city": {
+                                                "id": 110100,
+                                                "name": "市辖区"
+                                            },
+                                            "district": {
+                                                "id": 110101,
+                                                "name": "东城区"
+                                            },
+                                            "township": null
+                                        }
+                                    ],
+                                    "page": 1,
+                                    "total": 1
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop_list.index）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "后台/店铺管理/店铺列表"
+            }
+        },
+        "/admin/v1/shop/status": {
+            "put": {
+                "tags": [
+                    "店铺列表"
+                ],
+                "summary": "修改店铺状态（禁用/正常/封禁）",
+                "operationId": "shop_list.updateStatus",
+                "description": "需要权限：shop_list.updateStatus。支持批量操作：ids 为逗号分隔的店铺 ID；status：0=禁用 1=正常 2=封禁；status=2 时 ban_reason 必填，其余状态可不传。",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/AdminAuthorization"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "ids",
+                                    "status"
+                                ],
+                                "properties": {
+                                    "ids": {
+                                        "type": "string",
+                                        "description": "店铺 ID，多个用逗号分隔",
+                                        "example": "3,5"
+                                    },
+                                    "status": {
+                                        "type": "integer",
+                                        "enum": [
+                                            0,
+                                            1,
+                                            2
+                                        ],
+                                        "description": "店铺状态 0=禁用 1=正常 2=封禁",
+                                        "example": 2
+                                    },
+                                    "ban_reason": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "封禁原因，status=2（封禁）时必填",
+                                        "example": "违规经营"
+                                    }
+                                }
+                            },
+                            "example": {
+                                "ids": "3,5",
+                                "status": 2,
+                                "ban_reason": "违规经营"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "更新成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                },
+                                "example": {
+                                    "code": 200,
+                                    "msg": "更新成功",
+                                    "data": []
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或 Token 失效",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "无权限（需要 shop_list.updateStatus）",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "参数校验失败",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-apifox-folder": "后台/店铺管理/店铺列表"
+            }
+        },
         "/admin/v1/shop/apply": {
             "get": {
                 "tags": [
@@ -10598,7 +10872,7 @@
                         }
                     }
                 },
-                "description": "返回当前登录的商家账号信息。店铺详细信息请调用 GET /shop/v1/shop。",
+                "description": "返回当前登录的商家账号信息。店铺详细信息请调用 GET /shop/v1。",
                 "x-apifox-folder": "商家端/员工管理"
             }
         },
@@ -14555,14 +14829,14 @@
                 "x-apifox-folder": "商家端/附件管理"
             }
         },
-        "/shop/v1/shop": {
+        "/shop/v1": {
             "get": {
                 "tags": [
                     "商家店铺信息"
                 ],
                 "summary": "查看店铺信息",
                 "operationId": "shop.info.index",
-                "description": "需要权限：shop.info.index\n查看当前登录账号所属店铺的基础信息。",
+                "description": "需要权限：shop.info.index\n查看当前登录账号所属店铺的基础信息。返回完整店铺字段（隐藏 banned_by 及 province/city/district/township 关联对象），包含 status（0=禁用 1=正常 2=封禁）、ban_reason、banned_at 封禁信息，以及模型追加的 province_name/city_name/district_name/township_name 地区名称。",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/ShopAuthorization"
@@ -14581,6 +14855,8 @@
                                     "msg": "ok",
                                     "data": {
                                         "id": 1,
+                                        "shop_admin_id": 12,
+                                        "subject_type": 2,
                                         "shop_name": "示例店铺",
                                         "shop_intro": "主营手机数码产品",
                                         "shop_logo": "https://example.com/logo.png",
@@ -14589,7 +14865,21 @@
                                         "district_id": 110101,
                                         "township_id": 110101001,
                                         "address": "某某路 1 号",
-                                        "contact_phone": "13800000000"
+                                        "contact_phone": "13800000000",
+                                        "follow_count": 100,
+                                        "product_score": "4.80",
+                                        "logistics_score": "4.90",
+                                        "after_sale_score": null,
+                                        "status": 2,
+                                        "ban_reason": "违规经营",
+                                        "banned_at": "2026-12-25 10:00:00",
+                                        "created_at": "2026-11-25 17:14:01",
+                                        "updated_at": "2026-12-25 10:00:00",
+                                        "deleted_at": null,
+                                        "province_name": "北京市",
+                                        "city_name": "市辖区",
+                                        "district_name": "东城区",
+                                        "township_name": ""
                                     }
                                 }
                             }

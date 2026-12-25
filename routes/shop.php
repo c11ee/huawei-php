@@ -26,6 +26,9 @@ Route::prefix('shop')->group(function () {
         ])->post('refresh-token', [AuthController::class, 'refreshToken']);
 
         Route::middleware(['auth:shop', 'ability:access-api', 'shop.active'])->group(function () {
+            Route::get('/', [ShopController::class, 'show'])->name('shop.info.index')->middleware('can:shop.info.index');
+            Route::put('/', [ShopController::class, 'update'])->name('shop.update')->middleware('can:shop.update');
+
             // 写在 auth:shop middleware 里，才能获取到用户信息
             Route::post('logout', [AuthController::class, 'logout']);
 
@@ -106,11 +109,6 @@ Route::prefix('shop')->group(function () {
                 Route::put('/restore', [AttachmentController::class, 'restore'])->name('shop.attachment.restore')->middleware('can:shop.attachment.restore');
                 Route::put('/update-folder-id', [AttachmentController::class, 'updateFolderId'])->name('shop.attachment.updateFolderId')->middleware('can:shop.attachment.updateFolderId');
                 Route::post('/upload', [AttachmentController::class, 'upload'])->name('shop.attachment.upload')->middleware('can:shop.attachment.upload');
-            });
-
-            Route::prefix('shop')->group(function () {
-                Route::get('/', [ShopController::class, 'show'])->name('shop.info.index')->middleware('can:shop.info.index');
-                Route::put('/', [ShopController::class, 'update'])->name('shop.update')->middleware('can:shop.update');
             });
         });
     });

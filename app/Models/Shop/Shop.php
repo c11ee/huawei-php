@@ -2,11 +2,14 @@
 
 namespace App\Models\Shop;
 
-use Illuminate\Database\Eloquent\Model;
+use App\Models\BaseModel;
+use App\Traits\HasSysArea;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class Shop extends Model
+class Shop extends BaseModel
 {
+    use HasSysArea;
+
     protected $table = 'shop';
 
     protected $guarded = [];

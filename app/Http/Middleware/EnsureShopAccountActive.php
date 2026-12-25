@@ -27,12 +27,12 @@ class EnsureShopAccountActive
             }
         }
 
-        $shop = $admin->resolveShop();
-        if (!$shop || (int) $shop->status === 2) {
-            $admin->tokens()->delete();
+        // $shop = $admin->resolveShop();
+        // if (!$shop || (int) $shop->status === 2) {
+        //     $admin->tokens()->delete();
 
-            return ApiResponse::error("店铺已被封禁, 请重新登录", ApiResponse::CODE_ACCOUNT_LOCKED);
-        }
+        //     return ApiResponse::error("店铺已被封禁, 请重新登录", ApiResponse::CODE_ACCOUNT_LOCKED);
+        // }
 
         return $next($request);
     }

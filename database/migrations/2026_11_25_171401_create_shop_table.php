@@ -95,6 +95,9 @@ return new class extends Migration
             $table->decimal('logistics_score', 3, 2)->nullable()->comment('物流评分 0-5分, NULL=暂无评分');
             $table->decimal('after_sale_score', 3, 2)->nullable()->comment('售后评分 0-5分, NULL=暂无评分');
             $table->unsignedTinyInteger('status')->default(1)->comment('店铺状态 0:禁用 1:正常 2:封禁');
+            $table->string('ban_reason', 255)->nullable()->comment('封禁原因');
+            $table->timestamp('banned_at')->nullable()->comment('封禁时间');
+            $table->foreignId('banned_by')->constrained('users')->nullable()->comment('封禁人ID');
             $table->timestamps();
             $table->softDeletes();
 

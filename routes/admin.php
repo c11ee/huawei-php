@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\v1\System\UserController;
 use App\Http\Controllers\Admin\v1\Product\ProductController;
 use App\Http\Controllers\Admin\v1\Shop\ShopAdminController;
 use App\Http\Controllers\Admin\v1\Shop\ShopApplyController;
+use App\Http\Controllers\Admin\v1\Shop\ShopController;
 use App\Http\Controllers\Admin\v1\System\OperationLogController;
 use Illuminate\Support\Facades\Route;
 
@@ -125,6 +126,10 @@ Route::prefix('admin')->group(function () {
 
             // 店铺管理
             Route::prefix('shop')->group(function () {
+                // 店铺列表：直接挂 shop 根路由（GET /admin/v1/shop），不再套一层 shop/shop；
+                // 路由名不能用 shop.index，permission_sync 里 shop. 前缀归属商家端，故用 shop_list
+                Route::get('/', [ShopController::class, 'index'])->name('shop_list.index')->middleware('can:shop_list.index');
+                Route::put('/status', [ShopController::class, 'updateStatus'])->name('shop_list.updateStatus')->middleware('can:shop_list.updateStatus');
                 Route::prefix('apply')->group(function () {
                     Route::get('/', [ShopApplyController::class, 'index'])->name('shop_apply.index')->middleware('can:shop_apply.index');
                     Route::get('/{id}', [ShopApplyController::class, 'show'])->name('shop_apply.show')->middleware('can:shop_apply.show');

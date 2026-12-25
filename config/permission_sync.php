@@ -56,6 +56,14 @@ return [
                 'sort' => 85,
                 'parent' => null,
             ],
+            'shop_list' => [
+                'label' => '店铺列表',
+                'icon' => 'ri:store-3-line',
+                'sort' => 90,
+                // 路由 URI 为 shop，前端页面为 /shop/list/index
+                'prefix' => 'shop/list',
+                'parent' => 'shop',
+            ],
             'shop_apply' => [
                 'label' => '店铺申请',
                 'path' => '/shop/apply',
@@ -170,7 +178,7 @@ return [
                 'sort' => 10,
                 'parent' => null,
             ],
-            // 店铺信息（GET /shop/v1/shop，路由名 shop.info.index）
+            // 店铺信息（GET /shop/v1，路由名 shop.info.index；编辑店铺信息 PUT /shop/v1，路由名 shop.update）
             'shop.info' => [
                 'label' => '店铺信息',
                 'icon' => 'ri:store-2-line',
@@ -267,6 +275,8 @@ return [
     */
     'labels' => [
         'shop_apply.audit'  => '店铺审核',
+        'shop_list.index' => '店铺列表',
+        'shop_list.updateStatus' => '修改店铺状态',
         'shop_account.index' => '店铺账号列表',
         'shop_account.store' => '添加店铺账号',
         'shop_account.updateStatus' => '启停店铺账号',

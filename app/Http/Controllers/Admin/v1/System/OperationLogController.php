@@ -56,6 +56,8 @@ class OperationLogController extends Controller
             $query->where('status', $status);
         }
 
+        $query->orderBy('id', 'desc');
+
         $list = $query->paginate(
             $request->input('limit', 10),
         );
